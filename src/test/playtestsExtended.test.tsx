@@ -343,7 +343,10 @@ describe('Extended BotC Playtests (E2E UI, S&V Chaos, Carousel Roles, Travellers
 
     const reExported = exportScriptJson(parsed1.script);
     const parsed2 = parseScriptJson(reExported);
-    expect(parsed2.script.characterIds).toEqual(parsed1.script.characterIds);
+    // Export sorts roles by team (SAO), preserving exact role set
+    expect([...parsed2.script.characterIds].sort()).toEqual(
+      [...parsed1.script.characterIds].sort()
+    );
     expect(parsed2.script.customCharacters?.[0].name).toBe('Bell Ringer');
   });
 

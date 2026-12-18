@@ -11,10 +11,11 @@ import {
   ScrollText,
 } from 'lucide-react';
 import type { Edition, ScriptDefinition } from '../../types/botc';
-import { CURATED_SCRIPTS } from '../../data/catalog';
+import { CURATED_SCRIPTS, resolveCharacter } from '../../data/catalog';
 import { parseScriptJson } from '../../engine/scriptIO';
 import { useGame } from '../../state/GameContext';
 import { CustomScriptBuilder } from './CustomScriptBuilder';
+import { HoldToUnlockButton } from '../ui/HoldToUnlockButton';
 import { ModalSheet } from '../ui/ModalSheet';
 
 const EDITION_OPTIONS: { id: Edition; label: string; detail: string }[] = [
@@ -32,6 +33,8 @@ export function HomeScreen() {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
+  const [importWarning, setImportWarning] = useState('');
+  const [resumeUnlockOpen, setResumeUnlockOpen] = useState(false);
 
   const baseScripts = CURATED_SCRIPTS.filter((s) => ['tb', 'bmr', 'snv'].includes(s.id));
   const expansionScripts = CURATED_SCRIPTS.filter((s) => !['tb', 'bmr', 'snv'].includes(s.id));
@@ -45,18 +48,28 @@ export function HomeScreen() {
 
   const handleImportSubmit = () => {
     setImportError('');
+    setImportWarning('');
     try {
       const { script, unknownIds } = parseScriptJson(importText);
-      if (script.characterIds.length === 0) {
-        setImportError('No recognized characters found in JSON.');
+      const playableCount = script.characterIds.filter((id) => {
+        const ch = resolveCharacter(id, script.customCharacters ?? []);
+        return ch && ch.team !== 'traveller';
+      }).length;
+      if (playableCount === 0) {
+        setImportError(
+          script.characterIds.length > 0
+            ? 'Script must include at least one non-Traveller playable role.'
+            : 'No recognized characters found in JSON.'
+        );
         return;
       }
       saveCustomScript(script);
+      if (unknownIds.length > 0) {
+        setImportWarning(`Imported with ${unknownIds.length} unknown ID(s) skipped: ${unknownIds.slice(0, 6).join(', ')}`);
+      }
       setImportOpen(false);
       setImportText('');
-      if (unknownIds.length > 0) {
-        console.warn('Skipped unknown script IDs:', unknownIds);
-      }
+      setImportError('');
       dispatch({ type: 'SELECT_SCRIPT', script });
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Failed to parse JSON.');
@@ -76,7 +89,10 @@ export function HomeScreen() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setImportOpen(true)}
+              onClick={() => {
+                setImportError('');
+                setImportOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm text-[#ABA293] hover:text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
             >
               <Upload className="w-4 h-4" />
@@ -111,7 +127,13 @@ export function HomeScreen() {
             </div>
             <button
               type="button"
-              onClick={() => dispatch({ type: 'UNLOCK_GRIMOIRE' })}
+              onClick={() => {
+                if (state.gmPin.length === 4) {
+                  setResumeUnlockOpen(true);
+                } else {
+                  dispatch({ type: 'UNLOCK_GRIMOIRE' });
+                }
+              }}
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#C8A253] text-[#0E0D12] font-semibold text-sm hover:bg-[#d8b464] transition-colors duration-150"
             >
               <Play className="w-4 h-4 fill-current" />
@@ -319,8 +341,30 @@ export function HomeScreen() {
       />
 
       <ModalSheet
+        open={resumeUnlockOpen}
+        onClose={() => setResumeUnlockOpen(false)}
+        title="Storyteller PIN Required"
+      >
+        <div className="py-3 text-center space-y-4">
+          <p className="text-sm text-[#ABA293]">
+            Enter the 4-digit Storyteller PIN to resume the active Grimoire session.
+          </p>
+          <HoldToUnlockButton
+            pin={state.gmPin}
+            onUnlock={() => {
+              setResumeUnlockOpen(false);
+              dispatch({ type: 'UNLOCK_GRIMOIRE' });
+            }}
+          />
+        </div>
+      </ModalSheet>
+
+      <ModalSheet
         open={importOpen}
-        onClose={() => setImportOpen(false)}
+        onClose={() => {
+          setImportOpen(false);
+          setImportError('');
+        }}
         title="Import BotC Script JSON"
       >
         <div className="space-y-4">
@@ -339,10 +383,16 @@ export function HomeScreen() {
               {importError}
             </p>
           )}
+          {importWarning && (
+            <p className="text-xs text-[#C8A253]">{importWarning}</p>
+          )}
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setImportOpen(false)}
+              onClick={() => {
+                setImportOpen(false);
+                setImportError('');
+              }}
               className="px-4 py-2 rounded-xl text-sm text-[#ABA293] hover:text-[#F2EAD8]"
             >
               Cancel

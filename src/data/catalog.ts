@@ -46,8 +46,40 @@ export function resolveCharacter(
   customChars: Character[] = []
 ): Character | undefined {
   const normalized = normalizeCharacterId(id);
-  if (CHARACTERS_BY_ID[normalized]) return CHARACTERS_BY_ID[normalized];
-  return customChars.find((c) => normalizeCharacterId(c.id) === normalized);
+  const custom = customChars.find((c) => normalizeCharacterId(c.id) === normalized);
+  if (custom) return custom;
+  return CHARACTERS_BY_ID[normalized];
+}
+
+function saoBucket(ability: string): number {
+  const text = ability.trim();
+  if (/^You start knowing\b/i.test(text)) return 0;
+  if (/^Each night(?![*])/i.test(text)) return 1;
+  if (/^Each night\*/i.test(text)) return 2;
+  if (/^Each day\b/i.test(text)) return 3;
+  if (/^Once per game,\s*at night(?![*])/i.test(text)) return 4;
+  if (/^Once per game,\s*at night\*/i.test(text)) return 5;
+  if (/^Once per game,\s*during the day/i.test(text)) return 6;
+  if (/^Once per game\b/i.test(text)) return 7;
+  if (/^On your 1st night\b/i.test(text)) return 8;
+  if (/^On your 1st day\b/i.test(text)) return 9;
+  return 10;
+}
+
+/**
+ * Official Standard Amy Order (SAO) within a team:
+ * You start knowing -> Each night -> Each night* -> Each day ->
+ * Once per game (night -> night* -> day -> other) -> On your 1st -> passive/triggered,
+ * tie-broken by ability length ascending, then name ascending.
+ */
+export function sortCharactersSAO(chars: Character[]): Character[] {
+  return [...chars].sort((a, b) => {
+    const ba = saoBucket(a.ability);
+    const bb = saoBucket(b.ability);
+    if (ba !== bb) return ba - bb;
+    if (a.ability.length !== b.ability.length) return a.ability.length - b.ability.length;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 export function getCharactersByEditions(editions: Edition[]): Character[] {

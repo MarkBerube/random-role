@@ -45,9 +45,6 @@ describe('gameReducer lifecycle', () => {
     state = gameReducer(state, { type: 'AUTO_BUILD_BAG' });
     state = gameReducer(state, { type: 'JUMP_TO_GRIMOIRE' });
 
-    const target = state.seats[0];
-    const origChar = target.characterId;
-
     state = gameReducer(state, { type: 'TOGGLE_DEAD', seatIndex: 0 });
     expect(state.seats[0].isDead).toBe(true);
 
@@ -66,11 +63,13 @@ describe('gameReducer lifecycle', () => {
     state = gameReducer(state, { type: 'UNDO' });
     expect(state.seats[0].isDead).toBe(false);
 
-    state = gameReducer(state, { type: 'ASSIGN_MARIONETTE', seatIndex: 0 });
-    expect(state.seats[0].characterId).toBe('marionette');
-    expect(state.seats[0].perceivedCharacterId).toBe(origChar);
-    expect(state.seats[0].alignment).toBe('evil');
-    expect(state.seats[0].reminders.some((r) => r.label === 'Is the Marionette')).toBe(true);
+    const goodSeat = state.seats.find((s) => s.alignment === 'good')!;
+    const goodOrigChar = goodSeat.perceivedCharacterId ?? goodSeat.characterId;
+    state = gameReducer(state, { type: 'ASSIGN_MARIONETTE', seatIndex: goodSeat.index });
+    expect(state.seats[goodSeat.index].characterId).toBe('marionette');
+    expect(state.seats[goodSeat.index].perceivedCharacterId).toBe(goodOrigChar);
+    expect(state.seats[goodSeat.index].alignment).toBe('evil');
+    expect(state.seats[goodSeat.index].reminders.some((r) => r.label === 'Is the Marionette')).toBe(true);
   });
 
   it('preserves script and seat names when starting New Game with options', () => {

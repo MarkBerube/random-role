@@ -308,7 +308,7 @@ export const TB_CHARACTERS: Character[] = [
     name: 'Beggar',
     team: 'traveller',
     edition: 'tb',
-    ability: 'You must use a vote token to vote. Dead players may choose to give you theirs. If so, you learn their alignment.',
+    ability: 'You must use a vote token to vote. Dead players may choose to give you theirs. If so, you learn their alignment. You are sober & healthy.',
     firstNight: 0,
     firstNightReminder: '',
     otherNight: 0,

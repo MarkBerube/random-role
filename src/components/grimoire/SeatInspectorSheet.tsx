@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Flame,
+  Gavel,
   Skull,
   ArrowLeftRight,
   Plus,
@@ -8,6 +9,7 @@ import {
   RefreshCw,
   Trash2,
   Search,
+  UserX,
 } from 'lucide-react';
 import { ALL_CHARACTERS, resolveCharacter } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
@@ -34,6 +36,7 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
   const { state, dispatch } = useGame();
   const [customReminder, setCustomReminder] = useState('');
   const [rolePickerOpen, setRolePickerOpen] = useState<'true' | 'perceived' | null>(null);
+  const [resetAlignmentOnChange, setResetAlignmentOnChange] = useState(false);
   const [roleSearch, setRoleSearch] = useState('');
   const [swapPickerOpen, setSwapPickerOpen] = useState(false);
 
@@ -48,8 +51,9 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
   const inPlayReminderOptions = useMemo(() => {
     const items: { label: string; sourceCharacterId: string; sourceName: string }[] = [];
     const seen = new Set<string>();
-    const activeIds = new Set([
+    const activeIds = new Set<string>([
       ...state.seats.map((s) => s.characterId),
+      ...state.seats.map((s) => s.perceivedCharacterId).filter((id): id is string => Boolean(id)),
       ...state.activeFabledIds,
       ...state.activeLoricIds,
       ...(state.hasLilMonsta ? ['lilmonsta'] : []),
@@ -65,7 +69,7 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
       }
     }
     return items;
-  }, [state.seats, state.activeFabledIds, state.activeLoricIds, customChars]);
+  }, [state.seats, state.activeFabledIds, state.activeLoricIds, state.hasLilMonsta, customChars]);
 
   const roleChoices = useMemo(() => {
     const q = roleSearch.trim().toLowerCase();
@@ -172,6 +176,48 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
             <span>{seat.hasGhostVote ? 'Spend Ghost Vote' : 'Restore Ghost Vote'}</span>
           </button>
         </div>
+
+        {/* Resurrection note for spent / start-knowing abilities */}
+        {seat.isDead &&
+          (Boolean(char?.firstNightReminder) ||
+            seat.reminders.some((r) => r.label.toLowerCase() === 'no ability')) && (
+            <p className="text-[11px] text-[#C8A253] bg-[#1F1A28] border border-[#C8A253]/30 rounded-lg px-3 py-2">
+              Resurrection rule: reviving clears &quot;No Ability&quot; (restoring spent once-per-game abilities)
+              {char?.firstNightReminder
+                ? ` and ${char.name}'s start-knowing / Night 1 ability re-runs tonight.`
+                : '.'}
+            </p>
+          )}
+
+        {/* Direct non-vote execution (Cerenovus / Mutant madness, Virgin, Vizier) */}
+        {!seat.isTraveller && (
+          <div className="rounded-xl bg-[#181620] border border-[#E02847]/30 p-3 space-y-2">
+            <div className="text-[11px] font-semibold text-[#ABA293] flex items-center gap-1.5">
+              <Gavel className="w-3.5 h-3.5 text-[#E02847]" />
+              <span>Execute Today (Madness / Virgin / Vizier)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  dispatch({ type: 'EXECUTE_SEAT', seatIndex: seat.index, survives: false })
+                }
+                className="py-2 px-3 rounded-lg bg-[#2A1118] border border-[#E02847]/60 text-xs font-semibold text-[#F2EAD8] hover:bg-[#E02847]/25"
+              >
+                Execute &amp; Kill
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  dispatch({ type: 'EXECUTE_SEAT', seatIndex: seat.index, survives: true })
+                }
+                className="py-2 px-3 rounded-lg bg-[#181620] border border-[#C8A253]/40 text-xs font-semibold text-[#C8A253] hover:bg-[#221F2D]"
+              >
+                Execute (Survives)
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Active Reminder Tokens */}
         <div className="space-y-2.5">
@@ -307,17 +353,31 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                 </button>
               )}
             {seat.isTraveller && (
-              <button
-                type="button"
-                onClick={() => {
-                  dispatch({ type: 'REMOVE_TRAVELLER', seatIndex: seat.index });
-                  onClose();
-                }}
-                className="px-3 py-2 rounded-xl bg-[#2A1118] border border-[#E02847]/60 text-xs font-medium text-[#F2EAD8] inline-flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-[#E02847]" />
-                <span>Exile / Remove</span>
-              </button>
+              <>
+                {!seat.isDead && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch({ type: 'EXILE_TRAVELLER', seatIndex: seat.index })
+                    }
+                    className="px-3 py-2 rounded-xl bg-[#221F2D] border border-[#9B6BFF]/60 text-xs font-semibold text-[#F2EAD8] inline-flex items-center gap-1.5 hover:border-[#9B6BFF]"
+                  >
+                    <UserX className="w-3.5 h-3.5 text-[#9B6BFF]" />
+                    <span>Exile (Kill)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch({ type: 'REMOVE_TRAVELLER', seatIndex: seat.index });
+                    onClose();
+                  }}
+                  className="px-3 py-2 rounded-xl bg-[#2A1118] border border-[#E02847]/60 text-xs font-medium text-[#F2EAD8] inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-[#E02847]" />
+                  <span>Remove Seat (Left Game)</span>
+                </button>
+              </>
             )}
           </div>
 
@@ -346,6 +406,19 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                   </button>
                 )}
               </div>
+              {rolePickerOpen === 'true' && (
+                <label className="flex items-center gap-2 text-[11px] text-[#ABA293] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={resetAlignmentOnChange}
+                    onChange={(e) => setResetAlignmentOnChange(e.target.checked)}
+                    className="accent-[#C8A253] w-3.5 h-3.5"
+                  />
+                  <span>
+                    Also update alignment to match new character&apos;s team (default keeps current alignment per Pit-Hag / Barber / Hatter rules)
+                  </span>
+                </label>
+              )}
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#ABA293] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -367,7 +440,7 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                           type: 'CHANGE_SEAT_ROLE',
                           seatIndex: seat.index,
                           characterId: c.id,
-                          resetAlignment: true,
+                          resetAlignment: resetAlignmentOnChange,
                         });
                       } else {
                         dispatch({
@@ -385,6 +458,11 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                   </button>
                 ))}
               </div>
+              {roleChoices.length > 40 && (
+                <p className="text-[11px] text-[#ABA293]">
+                  Showing 40 of {roleChoices.length} characters — type to filter.
+                </p>
+              )}
             </div>
           )}
 

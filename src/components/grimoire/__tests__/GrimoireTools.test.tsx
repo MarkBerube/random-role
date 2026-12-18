@@ -168,8 +168,9 @@ describe('Grimoire tools', () => {
     expect(screen.getByText('Al-Hadikhia')).toBeInTheDocument();
     expect(screen.queryByText('Washerwoman')).not.toBeInTheDocument();
 
-    // Jinxes are scoped to in-play roles by default (washerwoman + imp have 0 jinxes)
-    expect(screen.getByText(/Showing jinxes for in-play roles/i)).toBeInTheDocument();
+    // Jinxes are collapsed on >30-role pools without leaking secret in-play roles
+    expect(screen.getByRole('button', { name: /Show all \d+ pool jinxes/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Showing jinxes for in-play roles/i)).not.toBeInTheDocument();
 
     // Clicking "Return to Grimoire" MUST open GM Unlock Gate rather than switching immediately
     fireEvent.click(screen.getByRole('button', { name: /Return to Grimoire/i }));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Dices, Download, Save, Play, Search } from 'lucide-react';
 import type { Edition, ScriptDefinition, Team } from '../../types/botc';
-import { ALL_CHARACTERS } from '../../data/catalog';
+import { ALL_CHARACTERS, getActiveJinxes, resolveCharacter } from '../../data/catalog';
 import { exportScriptJson, rollRandom25Script } from '../../engine/scriptIO';
 import { useGame } from '../../state/GameContext';
 import { ModalSheet } from '../ui/ModalSheet';
@@ -44,10 +44,13 @@ export function CustomScriptBuilder({ open, initialScript, onClose }: CustomScri
     setEditionFilter('all');
   }, [open, initialScript]);
 
-  const playableChars = useMemo(
-    () => ALL_CHARACTERS.filter((c) => CORE_TEAMS.includes(c.team)),
-    []
-  );
+  const playableChars = useMemo(() => {
+    const base = ALL_CHARACTERS.filter((c) => CORE_TEAMS.includes(c.team));
+    const extras = (initialScript?.customCharacters ?? []).filter(
+      (c) => CORE_TEAMS.includes(c.team) && !base.some((b) => b.id === c.id)
+    );
+    return [...extras, ...base];
+  }, [initialScript]);
 
   const filteredChars = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -62,15 +65,18 @@ export function CustomScriptBuilder({ open, initialScript, onClose }: CustomScri
   }, [playableChars, search, teamFilter, editionFilter]);
 
   const counts = useMemo(() => {
-    const map = { townsfolk: 0, outsider: 0, minion: 0, demon: 0 };
+    const map = { townsfolk: 0, outsider: 0, minion: 0, demon: 0, traveller: 0 };
+    const customChars = initialScript?.customCharacters ?? [];
     for (const id of selectedIds) {
-      const ch = playableChars.find((c) => c.id === id);
+      const ch = resolveCharacter(id, customChars);
       if (ch && ch.team in map) {
         map[ch.team as keyof typeof map] += 1;
       }
     }
     return map;
-  }, [selectedIds, playableChars]);
+  }, [selectedIds, initialScript]);
+
+  const activeJinxCount = useMemo(() => getActiveJinxes(selectedIds).length, [selectedIds]);
 
   const toggleId = (id: string) => {
     setSelectedIds((prev) =>
@@ -78,15 +84,26 @@ export function CustomScriptBuilder({ open, initialScript, onClose }: CustomScri
     );
   };
 
-  const buildDefinition = (): ScriptDefinition => ({
-    id: initialScript?.id ?? `custom_${Date.now()}`,
-    name: name.trim() || 'Custom Script',
-    description: `Custom script with ${selectedIds.length} roles.`,
-    editionTag: 'Custom Script',
-    characterIds: selectedIds,
-    customCharacters: initialScript?.customCharacters,
-    isBuiltIn: false,
-  });
+  const buildDefinition = (): ScriptDefinition => {
+    const referencedIds = new Set([
+      ...selectedIds,
+      ...(initialScript?.fabledIds ?? []),
+      ...(initialScript?.loricIds ?? []),
+    ]);
+    const keptCustom = initialScript?.customCharacters?.filter((c) => referencedIds.has(c.id));
+    return {
+      id: initialScript?.id ?? `custom_${Date.now()}`,
+      name: name.trim() || 'Custom Script',
+      description: `Custom script with ${selectedIds.length} roles.`,
+      editionTag: 'Custom Script',
+      characterIds: selectedIds,
+      fabledIds: initialScript?.fabledIds,
+      loricIds: initialScript?.loricIds,
+      bootleggerRules: initialScript?.bootleggerRules,
+      customCharacters: keptCustom && keptCustom.length > 0 ? keptCustom : undefined,
+      isBuiltIn: false,
+    };
+  };
 
   const handleRoll25 = () => {
     const editions: Edition[] =
@@ -103,7 +120,7 @@ export function CustomScriptBuilder({ open, initialScript, onClose }: CustomScri
     a.href = url;
     a.download = `${(name.trim() || 'custom-script').toLowerCase().replace(/\s+/g, '-')}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleSave = (andPlay: boolean) => {
@@ -149,8 +166,18 @@ export function CustomScriptBuilder({ open, initialScript, onClose }: CustomScri
             <span style={{ color: TEAM_COLORS.outsider }}>Outsiders: {counts.outsider}</span>
             <span style={{ color: TEAM_COLORS.minion }}>Minions: {counts.minion}</span>
             <span style={{ color: TEAM_COLORS.demon }}>Demons: {counts.demon}</span>
+            {counts.traveller > 0 && (
+              <span style={{ color: TEAM_COLORS.traveller }}>Travellers: {counts.traveller}</span>
+            )}
           </div>
-          <span className="text-[#F2EAD8] font-semibold">Total: {selectedIds.length}</span>
+          <div className="flex items-center gap-3">
+            {activeJinxCount > 0 && (
+              <span className="text-[#C8A253] font-medium">
+                {activeJinxCount} Jinx{activeJinxCount === 1 ? '' : 'es'}
+              </span>
+            )}
+            <span className="text-[#F2EAD8] font-semibold">Total: {selectedIds.length}</span>
+          </div>
         </div>
 
         {/* Search & Filters */}

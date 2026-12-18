@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Lock, Search, AlertTriangle } from 'lucide-react';
 import type { Character, Team } from '../../types/botc';
-import { getActiveJinxes, resolveCharacter } from '../../data/catalog';
+import { getActiveJinxes, resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
 import { CharacterSigil, TEAM_COLORS, TEAM_LABELS } from '../icons/CharacterSigil';
 import { HoldToUnlockButton } from '../ui/HoldToUnlockButton';
 import { ModalSheet } from '../ui/ModalSheet';
 
-const TEAMS_ORDER: Team[] = ['townsfolk', 'outsider', 'minion', 'demon'];
+const TEAMS_ORDER: Team[] = ['townsfolk', 'outsider', 'minion', 'demon', 'traveller'];
 
 export function PlayerScriptSheet() {
   const { state, dispatch } = useGame();
@@ -18,7 +18,8 @@ export function PlayerScriptSheet() {
   const script = state.activeScript;
   const customChars = script?.customCharacters ?? [];
   const isLargePool = (script?.characterIds.length ?? 0) > 30;
-  const [scopeJinxesToInPlay, setScopeJinxesToInPlay] = useState(isLargePool);
+  // Never filter jinxes by secret in-play seats — collapse large pools behind a toggle instead
+  const [showJinxes, setShowJinxes] = useState(!isLargePool);
 
   const characters = useMemo(() => {
     if (!script) return [] as Character[];
@@ -38,14 +39,26 @@ export function PlayerScriptSheet() {
     });
   }, [characters, search, teamFilter]);
 
-  const jinxSourceIds = useMemo(() => {
-    if (scopeJinxesToInPlay) {
-      return state.seats.map((s) => s.characterId);
-    }
-    return script?.characterIds ?? [];
-  }, [scopeJinxesToInPlay, state.seats, script]);
+  // Public seated Travellers (Traveller characters are public; their alignment is SECRET and omitted)
+  const seatedTravellers = useMemo(() => {
+    return state.seats
+      .filter((s) => s.isTraveller)
+      .map((s) => ({
+        seatIndex: s.index,
+        seatName: s.name,
+        isDead: s.isDead,
+        character: resolveCharacter(s.characterId, customChars),
+      }))
+      .filter((t) => Boolean(t.character));
+  }, [state.seats, customChars]);
 
-  const activeJinxes = useMemo(() => getActiveJinxes(jinxSourceIds), [jinxSourceIds]);
+  // Strictly scoped to public script characterIds (ZERO secret seat spoilers!)
+  const activeJinxes = useMemo(
+    () => getActiveJinxes(script?.characterIds ?? []),
+    [script]
+  );
+
+  const hasHermitOnScript = Boolean(script?.characterIds.includes('hermit'));
 
   const activeModifiers = useMemo(() => {
     return [...state.activeFabledIds, ...state.activeLoricIds]
@@ -96,7 +109,7 @@ export function PlayerScriptSheet() {
             className="rounded-xl bg-[#181620] border border-[#C8A253]/25 px-3 py-2.5 text-sm text-[#F2EAD8]"
           >
             <option value="all">All teams ({characters.length})</option>
-            {TEAMS_ORDER.map((t) => (
+            {TEAMS_ORDER.filter((t) => characters.some((c) => c.team === t)).map((t) => (
               <option key={t} value={t}>
                 {TEAM_LABELS[t]}
               </option>
@@ -121,9 +134,58 @@ export function PlayerScriptSheet() {
           </section>
         )}
 
-        {/* Characters grouped by team */}
+        {/* Bootlegger custom rules from script _meta */}
+        {script.bootleggerRules && script.bootleggerRules.length > 0 && (
+          <section className="rounded-2xl border border-[#2E9E6B]/35 bg-[#16231D] p-4 space-y-2">
+            <h2 className="font-display text-base font-semibold text-[#2E9E6B]">
+              Bootlegger script rules
+            </h2>
+            <ul className="list-disc pl-5 space-y-1 text-sm text-[#F2EAD8]/90">
+              {script.bootleggerRules.map((rule, idx) => (
+                <li key={idx}>{rule}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* Publicly Seated Travellers (alignment is NEVER shown) */}
+        {seatedTravellers.length > 0 && (
+          <section className="rounded-2xl border border-[#9B6BFF]/35 bg-[#181620] p-4 space-y-2.5">
+            <h2 className="font-display text-base font-semibold text-[#9B6BFF]">
+              Seated Travellers (Public)
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {seatedTravellers.map((t) => (
+                <div
+                  key={t.seatIndex}
+                  className="rounded-xl bg-[#0E0D12] border border-[#9B6BFF]/25 p-3 flex items-start gap-3"
+                >
+                  <CharacterSigil
+                    characterId={t.character!.id}
+                    team="traveller"
+                    className="w-8 h-8 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#F2EAD8]">
+                      {t.character!.name}{' '}
+                      <span className="text-xs font-normal text-[#ABA293]">
+                        (#{t.seatIndex + 1} {t.seatName}
+                        {t.isDead ? ' · Exiled' : ''})
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#ABA293] leading-relaxed mt-0.5">
+                      {t.character!.ability}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Characters grouped by team in Standard Amy Order (SAO) */}
         {TEAMS_ORDER.map((team) => {
-          const list = filtered.filter((c) => c.team === team);
+          const list = sortCharactersSAO(filtered.filter((c) => c.team === team));
           if (list.length === 0) return null;
           return (
             <section key={team} className="space-y-3">
@@ -151,28 +213,36 @@ export function PlayerScriptSheet() {
           );
         })}
 
-        {/* Active Jinxes */}
+        {/* Public Script Jinxes (NEVER filtered to secret in-play roles) */}
         <section className="rounded-2xl border border-[#C8A253]/25 bg-[#181620] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-base font-semibold text-[#C8A253] flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4" />
-              <span>Jinxes ({activeJinxes.length})</span>
+              <span>Script Jinxes ({activeJinxes.length})</span>
             </h2>
-            {isLargePool && (
+            {isLargePool && activeJinxes.length > 0 && (
               <button
                 type="button"
-                onClick={() => setScopeJinxesToInPlay((v) => !v)}
+                onClick={() => setShowJinxes((v) => !v)}
                 className="text-xs text-[#C8A253] underline"
               >
-                {scopeJinxesToInPlay
-                  ? 'Showing jinxes for in-play roles (show all pool)'
-                  : 'Showing all pool jinxes (scope to in-play)'}
+                {showJinxes ? 'Hide pool jinxes' : `Show all ${activeJinxes.length} pool jinxes`}
               </button>
             )}
           </div>
 
+          {hasHermitOnScript && (
+            <p className="text-xs text-[#3AA7A3] bg-[#0E0D12] border border-[#3AA7A3]/35 rounded-lg px-3 py-2">
+              <strong>Hermit rule:</strong> Hermit inherits all Outsider abilities and Outsider jinxes on this script.
+            </p>
+          )}
+
           {activeJinxes.length === 0 ? (
-            <p className="text-xs text-[#ABA293]">No active jinxes for this scope.</p>
+            <p className="text-xs text-[#ABA293]">No official jinxes on this script.</p>
+          ) : !showJinxes ? (
+            <p className="text-xs text-[#ABA293]">
+              Collapsed on large edition pools ({activeJinxes.length} possible script jinxes). Tap above to expand without revealing in-play roles.
+            </p>
           ) : (
             <ul className="space-y-2 text-xs text-[#F2EAD8]/90">
               {activeJinxes.map((j) => {

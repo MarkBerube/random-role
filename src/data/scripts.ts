@@ -57,15 +57,16 @@ export const CURATED_SCRIPTS: ScriptDefinition[] = [
   {
     id: 'extensioncord',
     name: 'Extension Cord',
-    description: 'Beloved Carousel showcase pairing No Dashii with Puppet-style twists, Marionette, Boomdandy, Pixie, Bounty Hunter, and Cannibal.',
+    description: 'Viva La Sam\'s beloved Carousel showcase pairing No Dashii with Puppet-style twists, Marionette, Boomdandy, Pixie, Ravenkeeper, and Cannibal (with Sentinel).',
     editionTag: 'Carousel',
     characterIds: [
       'investigator', 'pixie', 'empath', 'dreamer', 'mathematician', 'oracle',
-      'monk', 'artist', 'fisherman', 'huntsman', 'soldier', 'cannibal', 'bountyhunter',
-      'puzzlemaster', 'mutant', 'damsel', 'barber',
+      'monk', 'artist', 'fisherman', 'huntsman', 'soldier', 'ravenkeeper', 'cannibal',
+      'puzzlemaster', 'mutant', 'damsel', 'barber', 'recluse',
       'poisoner', 'spy', 'scarletwoman', 'boomdandy', 'marionette',
       'nodashii',
     ],
+    fabledIds: ['sentinel'],
     isBuiltIn: true,
   },
   {

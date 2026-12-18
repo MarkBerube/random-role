@@ -14,7 +14,7 @@ import {
   Eye,
 } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
-import { resolveCharacter } from '../../data/catalog';
+import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { sanitizeGameState } from '../../state/storage';
 import { useGame } from '../../state/GameContext';
 import { TownSquareRing } from './TownSquareRing';
@@ -53,7 +53,7 @@ export function GrimoireScreen() {
     a.href = url;
     a.download = `botc-session-${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImportSession = () => {
@@ -72,9 +72,19 @@ export function GrimoireScreen() {
     }
   };
 
-  const goodScriptRoles = (state.activeScript?.characterIds ?? [])
-    .map((id) => resolveCharacter(id, customChars))
-    .filter((c) => c && (c.team === 'townsfolk' || c.team === 'outsider'));
+  const goodScriptRoles = sortCharactersSAO(
+    (state.activeScript?.characterIds ?? [])
+      .map((id) => resolveCharacter(id, customChars))
+      .filter(
+        (c): c is NonNullable<typeof c> =>
+          Boolean(
+            c &&
+              (c.team === 'townsfolk' || c.team === 'outsider') &&
+              c.id !== 'drunk' &&
+              c.id !== 'atheist'
+          )
+      )
+  );
 
   const toggleBluff = (id: string) => {
     if (state.demonBluffs.includes(id)) {
@@ -214,6 +224,7 @@ export function GrimoireScreen() {
       <TravellersFabledModal
         open={modifiersOpen}
         onClose={() => setModifiersOpen(false)}
+        onLaunchFlashCard={(payload) => openFlashCard(payload)}
       />
 
       {/* Demon Bluffs Panel */}

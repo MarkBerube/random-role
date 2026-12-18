@@ -12,7 +12,7 @@ export const BMR_CHARACTERS: Character[] = [
     firstNightReminder: 'Show the marked Grandchild\'s character token and point to the Grandchild.',
     otherNight: 0,
     otherNightReminder: 'If the Grandchild was killed by the Demon tonight, the Grandmother dies too.',
-    reminders: ['Grandchild'],
+    reminders: ['Grandchild', 'Dead'],
   },
   {
     id: 'sailor',
@@ -59,7 +59,7 @@ export const BMR_CHARACTERS: Character[] = [
     firstNight: 0,
     firstNightReminder: '',
     otherNight: 0,
-    otherNightReminder: 'Remove previous Protected and Drunk tokens. The Innkeeper points to two players: mark both Safe and one of them Drunk.',
+    otherNightReminder: 'Remove previous Safe and Drunk tokens. The Innkeeper points to two players: mark both Safe and one of them Drunk.',
     reminders: ['Safe', 'Safe', 'Drunk'],
   },
   {
@@ -120,7 +120,7 @@ export const BMR_CHARACTERS: Character[] = [
     firstNightReminder: '',
     otherNight: 0,
     otherNightReminder: '',
-    reminders: ['Everyone Drunk'],
+    reminders: ['Everyone is Drunk'],
   },
   {
     id: 'tealady',
@@ -132,7 +132,7 @@ export const BMR_CHARACTERS: Character[] = [
     firstNightReminder: '',
     otherNight: 0,
     otherNightReminder: '',
-    reminders: ['Can\'t Die', 'Can\'t Die'],
+    reminders: ['Cannot Die', 'Cannot Die'],
   },
   {
     id: 'pacifist',

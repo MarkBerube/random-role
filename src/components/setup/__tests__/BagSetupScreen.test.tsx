@@ -38,12 +38,14 @@ describe('BagSetupScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Auto-Build Balanced Bag/i }));
     expect(screen.getByTestId('bag-total')).toHaveTextContent('8 / 8');
 
-    // Decrement to 5 players -> Teensyville banner appears
+    // Decrement to 5 players -> 5–6 player core rule banner + Toymaker toggle + Re-balance CTA appear
     const minusBtn = screen.getByRole('button', { name: /Decrease players/i });
     fireEvent.click(minusBtn);
     fireEvent.click(minusBtn);
     fireEvent.click(minusBtn);
-    expect(screen.getByText(/Teensyville/i)).toBeInTheDocument();
+    expect(screen.getByText(/5–6 player core rule/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add Toymaker/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Re-balance for 5 players/i })).toBeInTheDocument();
 
     // Auto-build for 5 players and start pass-around draw
     fireEvent.click(screen.getByRole('button', { name: /Auto-Build Balanced Bag/i }));

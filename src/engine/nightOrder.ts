@@ -1,5 +1,6 @@
-import type { Character, Seat, Team } from '../types/botc';
+import type { Character, NominationRecord, Seat, Team } from '../types/botc';
 import { FIRST_NIGHT_ORDER, OTHER_NIGHT_ORDER, resolveCharacter } from '../data/catalog';
+import { findNoDashiiTownsfolkNeighbors } from './bagBuilder';
 import { isTeensyville } from './distribution';
 
 export interface NightStep {
@@ -14,6 +15,11 @@ export interface NightStep {
 
 export interface BuildNightOptions {
   hasLilMonsta?: boolean;
+  dayNumber?: number;
+  startingOutsiderCount?: number;
+  nominations?: NominationRecord[];
+  executedTodayIndex?: number | null;
+  executedDiedToday?: boolean;
 }
 
 const META_STEPS: Record<string, { title: string; reminder: string }> = {
@@ -34,6 +40,217 @@ const META_STEPS: Record<string, { title: string; reminder: string }> = {
     reminder: 'Wait a few seconds, call for players to open their eyes, and announce who died tonight.',
   },
 };
+
+const DUSK_EXPIRING_SOURCES = new Set([
+  'poisoner',
+  'sailor',
+  'innkeeper',
+  'goon',
+  'minstrel',
+  'monk',
+  'witch',
+  'devilsadvocate',
+  'bureaucrat',
+  'thief',
+  'barista',
+  'bonecollector',
+  'organgrinder',
+  'xaan',
+  'exorcist',
+]);
+
+const DEAD_SOURCE_CLEANUP_IDS = new Set([
+  'widow',
+  'nodashii',
+  'vigormortis',
+  'poisoner',
+  'courtier',
+  'sailor',
+  'innkeeper',
+]);
+
+const GENERIC_DUSK_LABELS = [
+  'safe',
+  'protected',
+  'cursed',
+  'survives execution',
+  '3 votes',
+  'negative vote',
+  'has ability',
+  'sober & healthy',
+  'act twice',
+];
+
+function isSeatSoberAndHealthyByBarista(seat: Seat): boolean {
+  return seat.reminders.some((r) => {
+    const l = r.label.toLowerCase();
+    return l.includes('sober') && l.includes('healthy');
+  });
+}
+
+function isSeatDroisoned(seat: Seat): boolean {
+  if (isSeatSoberAndHealthyByBarista(seat)) return false;
+  return seat.reminders.some((r) => {
+    const l = r.label.toLowerCase();
+    if (l === 'is the drunk' || l === 'is the marionette') return false;
+    return l.includes('poison') || l.includes('drunk');
+  });
+}
+
+function circularDistance(a: number, b: number, n: number): number {
+  const diff = Math.abs(a - b);
+  return Math.min(diff, n - diff);
+}
+
+function computeReferenceHints(
+  id: string,
+  nightType: 'first' | 'other',
+  matchingSeats: Seat[],
+  seats: Seat[],
+  customChars: Character[],
+  options: BuildNightOptions
+): string[] {
+  const hints: string[] = [];
+  const n = seats.length;
+  if (n < 2) return hints;
+
+  if (id === 'chef') {
+    let pairs = 0;
+    for (let i = 0; i < n; i++) {
+      if (seats[i].alignment === 'evil' && seats[(i + 1) % n].alignment === 'evil') {
+        pairs += 1;
+      }
+    }
+    hints.push(`ST Ref (adjust for Spy/Recluse/Vortox/droisoning): ${pairs} adjacent evil pair${pairs === 1 ? '' : 's'}.`);
+  }
+
+  if (id === 'clockmaker') {
+    const demonSeats = seats.filter((s) => {
+      const ch = resolveCharacter(s.characterId, customChars);
+      return ch?.team === 'demon' || s.characterId === 'summoner';
+    });
+    const minionSeats = seats.filter(
+      (s) => resolveCharacter(s.characterId, customChars)?.team === 'minion'
+    );
+    if (demonSeats.length > 0 && minionSeats.length > 0) {
+      let best = Infinity;
+      for (const d of demonSeats) {
+        for (const m of minionSeats) {
+          const dist = circularDistance(d.index, m.index, n);
+          if (dist < best) best = dist;
+        }
+      }
+      hints.push(`ST Ref (adjust for Spy/Recluse/Vortox/droisoning): Demon-to-nearest-Minion = ${best} step${best === 1 ? '' : 's'}.`);
+    }
+  }
+
+  if (id === 'empath') {
+    for (const emp of matchingSeats) {
+      let cwEvil = 0;
+      let ccwEvil = 0;
+      let cwIdx = -1;
+      for (let step = 1; step < n; step++) {
+        const idx = (emp.index + step) % n;
+        if (!seats[idx].isDead) {
+          cwIdx = idx;
+          if (seats[idx].alignment === 'evil') cwEvil = 1;
+          break;
+        }
+      }
+      for (let step = 1; step < n; step++) {
+        const idx = (emp.index - step + n) % n;
+        if (!seats[idx].isDead) {
+          if (idx !== cwIdx && seats[idx].alignment === 'evil') ccwEvil = 1;
+          break;
+        }
+      }
+      hints.push(
+        `ST Ref for ${emp.name} (adjust for Spy/Recluse/Vortox/droisoning): ${cwEvil + ccwEvil} alive evil neighbor${cwEvil + ccwEvil === 1 ? '' : 's'}.`
+      );
+    }
+  }
+
+  if (id === 'shugenja') {
+    for (const shu of matchingSeats) {
+      let cwDist = Infinity;
+      let ccwDist = Infinity;
+      for (let step = 1; step < n; step++) {
+        const idx = (shu.index + step) % n;
+        if (seats[idx].alignment === 'evil') {
+          cwDist = step;
+          break;
+        }
+      }
+      for (let step = 1; step < n; step++) {
+        const idx = (shu.index - step + n) % n;
+        if (seats[idx].alignment === 'evil') {
+          ccwDist = step;
+          break;
+        }
+      }
+      if (cwDist < Infinity || ccwDist < Infinity) {
+        const dir =
+          cwDist < ccwDist ? 'Clockwise' : ccwDist < cwDist ? 'Anti-clockwise' : 'Equidistant (ST choice)';
+        hints.push(`ST Ref for ${shu.name} (adjust for Spy/Recluse/Vortox/droisoning): Nearest evil is ${dir}.`);
+      }
+    }
+  }
+
+  if (id === 'oracle' && nightType === 'other') {
+    const deadEvil = seats.filter((s) => s.isDead && s.alignment === 'evil').length;
+    hints.push(`ST Ref (adjust for Spy/Recluse/Vortox/droisoning): ${deadEvil} dead evil player${deadEvil === 1 ? '' : 's'}.`);
+  }
+
+  if (id === 'flowergirl' && nightType === 'other' && options.nominations) {
+    const today = options.dayNumber ?? 1;
+    const todayNoms = options.nominations.filter((nom) => nom.day === today);
+    const demonVoted = todayNoms.some((nom) => {
+      if (typeof nom.demonVoted === 'boolean') return nom.demonVoted;
+      return nom.voters.some((vIdx) => {
+        const s = seats[vIdx];
+        return s && resolveCharacter(s.characterId, customChars)?.team === 'demon';
+      });
+    });
+    hints.push(`ST Ref (adjust for Recluse/Vortox/droisoning): Demon voted today? ${demonVoted ? 'Yes' : 'No'}.`);
+  }
+
+  if (id === 'towncrier' && nightType === 'other' && options.nominations) {
+    const today = options.dayNumber ?? 1;
+    const todayNoms = options.nominations.filter((nom) => nom.day === today);
+    const minionNominated = todayNoms.some((nom) => {
+      if (typeof nom.minionNominated === 'boolean') return nom.minionNominated;
+      const s = seats[nom.nominatorIndex];
+      return Boolean(s && resolveCharacter(s.characterId, customChars)?.team === 'minion');
+    });
+    hints.push(`ST Ref (adjust for Recluse/Vortox/droisoning): Minion nominated today? ${minionNominated ? 'Yes' : 'No'}.`);
+  }
+
+  if (id === 'undertaker' && nightType === 'other') {
+    if (options.executedTodayIndex !== undefined && options.executedTodayIndex !== null) {
+      const execSeat = seats[options.executedTodayIndex];
+      if (options.executedDiedToday === false) {
+        hints.push('ST Ref: Executed player survived today — Undertaker gets NO info (nobody died by execution).');
+      } else if (execSeat) {
+        const ch = resolveCharacter(execSeat.characterId, customChars);
+        hints.push(
+          `ST Ref (adjust for Spy/Recluse/Vortox/droisoning): ${execSeat.name} died by execution (${ch?.name ?? execSeat.characterId}).`
+        );
+      }
+    } else if (options.executedTodayIndex === null) {
+      hints.push('ST Ref: Nobody was executed today — Undertaker does not wake.');
+    }
+  }
+
+  if (id === 'king' && nightType === 'other') {
+    const dead = seats.filter((s) => s.isDead).length;
+    const alive = seats.length - dead;
+    hints.push(
+      `ST Ref: ${dead} dead vs ${alive} living (${dead >= alive ? 'Dead >= Living: King learns an alive character!' : 'Dead < Living: King waits unless Riot/Leviathan jinx'}).`
+    );
+  }
+
+  return hints;
+}
 
 export function buildNightSteps(
   nightType: 'first' | 'other',
@@ -64,13 +281,44 @@ export function buildNightSteps(
     seats.some((s) => s.reminders.some((r) => r.sourceCharacterId === 'lilmonsta'));
 
   const poppyGrowerAlive = seats.some(
-    (s) => s.characterId === 'poppygrower' && !s.isDead
+    (s) => s.characterId === 'poppygrower' && !s.isDead && !isSeatDroisoned(s)
   );
   const magicianAlive = seats.some(
-    (s) => s.characterId === 'magician' && !s.isDead
+    (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
   );
   const vortoxAlive = seats.some(
-    (s) => s.characterId === 'vortox' && !s.isDead
+    (s) => s.characterId === 'vortox' && !s.isDead && !isSeatDroisoned(s)
+  );
+  const wraithAlive = seats.some(
+    (s) => s.characterId === 'wraith' && !s.isDead && !isSeatDroisoned(s)
+  );
+  const minstrelDrunkActive = seats.some((s) =>
+    s.reminders.some((r) => {
+      const l = r.label.toLowerCase();
+      return l.includes('everyone') && l.includes('drunk');
+    })
+  );
+  const xaanSeat = seats.find(
+    (s) => s.characterId === 'xaan' && !s.isDead && !isSeatDroisoned(s)
+  );
+  const currentOutsiderCount = seats.filter(
+    (s) => resolveCharacter(s.characterId, customChars)?.team === 'outsider'
+  ).length;
+  const effectiveOutsiderCount =
+    typeof options.startingOutsiderCount === 'number' && options.startingOutsiderCount >= 0
+      ? options.startingOutsiderCount
+      : currentOutsiderCount;
+  const xaanNightXActive = Boolean(
+    xaanSeat &&
+      (xaanSeat.reminders.some((r) => r.label.trim().toLowerCase() === 'x') ||
+        (options.dayNumber !== undefined &&
+          effectiveOutsiderCount > 0 &&
+          options.dayNumber === effectiveOutsiderCount))
+  );
+  const hasPukkaOnScript = scriptCharacterIds.includes('pukka');
+  const aliveNonTravellers = seats.filter((s) => !s.isDead && !s.isTraveller).length;
+  const hasScarletWomanAlive = seats.some(
+    (s) => s.characterId === 'scarletwoman' && !s.isDead && !isSeatDroisoned(s)
   );
 
   const scriptSet = new Set([...scriptCharacterIds, ...fabledIds]);
@@ -80,44 +328,270 @@ export function buildNightSteps(
     if (s.perceivedCharacterId) scriptSet.add(s.perceivedCharacterId);
   }
 
-  const DUSK_EXPIRING_LABELS = [
-    'poison',
-    'drunk',
-    'safe',
-    'protected',
-    'cursed',
-    'survives execution',
-    '3 votes',
-    'negative vote',
-  ];
+  const buildCharacterWarnings = (
+    ch: Character,
+    matchingSeats: Seat[],
+    isBoneCollectorRewake = false
+  ): string[] => {
+    const warnings: string[] = [];
+
+    if (isBoneCollectorRewake) {
+      warnings.push('Bone Collector (Has Ability): dead player re-uses their First-Night ability tonight.');
+    }
+
+    if (vortoxAlive && ch.team === 'townsfolk') {
+      const baristaSoberSeats = matchingSeats.filter(isSeatSoberAndHealthyByBarista);
+      const exemptSeats = matchingSeats.filter(
+        (s) => s.characterId === 'drunk' || s.characterId === 'marionette'
+      );
+      if (baristaSoberSeats.length > 0) {
+        warnings.push(
+          `Barista Sober & Healthy (${baristaSoberSeats.map((s) => s.name).join(', ')}): MUST get TRUE info (overrides Vortox!).`
+        );
+      }
+      if (exemptSeats.length > 0) {
+        warnings.push(
+          `${exemptSeats.map((s) => s.name).join(', ')} (${exemptSeats[0].characterId === 'drunk' ? 'Drunk' : 'Marionette'}) is exempt from Vortox (Outsider/Minion — ST may give true or false info).`
+        );
+      }
+      const normalTownsfolk = matchingSeats.filter(
+        (s) =>
+          !isSeatSoberAndHealthyByBarista(s) &&
+          s.characterId !== 'drunk' &&
+          s.characterId !== 'marionette'
+      );
+      if (normalTownsfolk.length > 0 || matchingSeats.length === 0) {
+        warnings.push('Vortox is in play: Townsfolk abilities must yield false info.');
+      }
+    }
+
+    if (xaanNightXActive && ch.team === 'townsfolk') {
+      warnings.push(`Xaan Night ${options.dayNumber ?? effectiveOutsiderCount}: all Townsfolk are poisoned until dusk.`);
+    }
+
+    if (minstrelDrunkActive && matchingSeats.some((s) => !s.isTraveller)) {
+      warnings.push('Minstrel: Everyone is Drunk until dusk (non-Travellers are drunk).');
+    }
+
+    const hasEvilWaker =
+      matchingSeats.length > 0
+        ? matchingSeats.some((s) => s.alignment === 'evil' && s.characterId !== 'wraith')
+        : ch.team === 'minion' || ch.team === 'demon';
+    if (wraithAlive && hasEvilWaker && ch.id !== 'wraith') {
+      warnings.push('Wraith is alive: Wraith may open eyes when evil players wake.');
+    }
+
+    if (ch.id === 'lilmonsta' && nightType === 'first') {
+      warnings.push(
+        suppressTeensyInfo
+          ? "Lil' Monsta First Night: standard Minion/Demon Info skipped — wake all Minions together to choose babysitter (0 bluffs at 5–6p unless Toymaker)."
+          : "Lil' Monsta First Night: standard Minion/Demon Info skipped — wake all Minions together to choose babysitter and show 3 not-in-play bluffs."
+      );
+    }
+
+    if (ch.id === 'summoner' && nightType === 'other') {
+      if (options.dayNumber === 3) {
+        warnings.push('Night 3: Summoner must choose a player to become an evil Demon tonight.');
+      } else if (options.dayNumber === 2 && hasPukkaOnScript) {
+        warnings.push('Night 2 (Pukka jinx): Summoner may summon the Pukka tonight.');
+      }
+    }
+
+    if (ch.id === 'riot' && nightType === 'other' && options.dayNumber === 3) {
+      warnings.push('Night 3: Wake all Minions and show "You are" + Riot token.');
+    }
+
+    if (
+      ch.id === 'boffin' ||
+      ch.id === 'alchemist' ||
+      ch.id === 'cannibal' ||
+      ch.id === 'plaguedoctor' ||
+      ch.id === 'apprentice'
+    ) {
+      warnings.push("Remember to wake this player (or the Demon for Boffin) at their granted ability's night timing.");
+    }
+
+    if ((ch.id === 'imp' || ch.id === 'scarletwoman') && nightType === 'other' && (hasScarletWomanAlive || ch.id === 'scarletwoman')) {
+      warnings.push(
+        aliveNonTravellers >= 5
+          ? `Scarlet Woman ACTIVE (${aliveNonTravellers} non-Travellers alive): Imp self-kill MUST star-pass to Scarlet Woman.`
+          : `Scarlet Woman OFFLINE (${aliveNonTravellers} non-Travellers alive; requires 5+ non-Travellers).`
+      );
+    }
+
+    if (ch.id === 'lycanthrope' && nightType === 'other') {
+      const fauxSeat = seats.find((s) =>
+        s.reminders.some((r) => r.label.toLowerCase().includes('faux paw'))
+      );
+      if (!fauxSeat) {
+        warnings.push('Lycanthrope: No Faux Paw token placed — assign Faux Paw to a living Good player.');
+      } else if (fauxSeat.isDead || fauxSeat.alignment === 'evil') {
+        warnings.push(
+          `Lycanthrope: Faux Paw is on ${fauxSeat.name} (${fauxSeat.isDead ? 'dead' : 'evil'}) — move Faux Paw to another living Good player!`
+        );
+      }
+    }
+
+    if (ch.id === 'chambermaid') {
+      warnings.push(
+        'Chambermaid counts Drunk/Lunatic/droisoned wakeups; does NOT count Minion Info, Demon Info, or Al-Hadikhia victim wakeups.'
+      );
+    }
+
+    if (ch.id === 'hermit') {
+      const inherited = scriptCharacterIds
+        .filter((sid) => sid !== 'hermit' && resolveCharacter(sid, customChars)?.team === 'outsider')
+        .map((sid) => resolveCharacter(sid, customChars)?.name ?? sid);
+      if (inherited.length > 0) {
+        warnings.push(`Hermit inherits all script Outsider abilities & jinxes: ${inherited.join(', ')}.`);
+      }
+    }
+
+    if (ch.id === 'villageidiot') {
+      const viCount = seats.filter((s) => s.characterId === 'villageidiot').length;
+      if (viCount === 1) {
+        warnings.push('Only 1 Village Idiot in play: guaranteed sober (do not mark Drunk).');
+      } else if (viCount > 1) {
+        warnings.push(`${viCount} Village Idiots in play: ensure exactly 1 extra copy is marked Drunk.`);
+      }
+    }
+
+    if (ch.id === 'lunatic' && nightType === 'first') {
+      for (const s of matchingSeats) {
+        if (s.characterId === 'lunatic' && s.perceivedCharacterId) {
+          const perceived = resolveCharacter(s.perceivedCharacterId, customChars);
+          if (perceived?.firstNightReminder) {
+            warnings.push(
+              `${s.name} thinks they are ${perceived.name}: also run ${perceived.name}'s Night 1 action for the Lunatic.`
+            );
+          }
+        }
+      }
+    }
+
+    for (const s of matchingSeats) {
+      if (s.isDead) {
+        const hasDeadAbility = s.reminders.some((r) => r.label.toLowerCase() === 'has ability');
+        if (s.characterId === 'zombuul') {
+          warnings.push(`${s.name} registers as Dead (Zombuul still wakes if nobody died today)`);
+        } else if (hasDeadAbility) {
+          warnings.push(`${s.name} is Dead (Has Ability: still wakes)`);
+        } else {
+          warnings.push(`${s.name} is Dead`);
+        }
+      }
+      if (s.characterId === 'drunk') {
+        warnings.push(`${s.name} is the Drunk (give false/arbitrary info)`);
+      }
+      if (s.characterId === 'marionette' && ch.id !== 'marionette') {
+        warnings.push(`${s.name} is the Marionette (give false/arbitrary info)`);
+      }
+      if (s.characterId === 'lunatic' && ch.id !== 'lunatic') {
+        warnings.push(`${s.name} is the Lunatic (thinks they are ${ch.name}; fake action)`);
+      }
+      if (isSeatSoberAndHealthyByBarista(s)) {
+        warnings.push(`${s.name} is Barista Sober & Healthy`);
+      } else {
+        const hasPoison = s.reminders.some((r) => r.label.toLowerCase().includes('poison'));
+        if (hasPoison) {
+          warnings.push(`${s.name} is Poisoned`);
+        }
+        const hasDrunk = s.reminders.some((r) => {
+          const l = r.label.toLowerCase();
+          return l !== 'is the drunk' && l.includes('drunk');
+        });
+        if (hasDrunk) {
+          warnings.push(`${s.name} is Drunk`);
+        }
+      }
+    }
+
+    // Auto-computed ST reference hints
+    const refHints = computeReferenceHints(ch.id, nightType, matchingSeats, seats, customChars, options);
+    warnings.push(...refHints);
+
+    return warnings;
+  };
 
   const steps: NightStep[] = [];
+  const GRANTED_ABILITY_OTHER_NIGHT = new Set(['boffin', 'alchemist', 'apprentice']);
 
   for (const id of order) {
     if (id in META_STEPS) {
       if (id === 'minioninfo') {
         if (suppressTeensyInfo || hasTor || (hasAtheist && !hasEvilInPlay)) continue;
+        if (hasLilMonsta && !hasDemonInPlay) continue;
       }
       if (id === 'demoninfo') {
         if (suppressTeensyInfo || hasTor || (hasAtheist && !hasEvilInPlay)) continue;
         if (hasSummoner && !hasDemonInPlay) continue;
+        if (hasLilMonsta && !hasDemonInPlay) continue;
       }
 
       const meta = META_STEPS[id];
       const warnings: string[] = [];
+
+      if (id === 'dusk' && nightType === 'first') {
+        const nd = findNoDashiiTownsfolkNeighbors(seats, customChars);
+        if (nd && nd.poisonedSeatIndices.length > 0) {
+          const targetNames = nd.poisonedSeatIndices
+            .map((idx) => `#${idx + 1} ${seats[idx].name}`)
+            .join(' & ');
+          warnings.push(
+            `No Dashii Night 1 setup: place Poisoned on nearest Townsfolk neighbors (${targetNames}) before Townsfolk wake.`
+          );
+        }
+      }
+
       if (id === 'dusk' && nightType === 'other') {
         for (const s of seats) {
           for (const rem of s.reminders) {
             const lower = rem.label.toLowerCase();
+            if (lower === 'is the drunk' || lower === 'is the marionette') continue;
+            const src = rem.sourceCharacterId ?? '';
+
+            // Po's 3 Attacks NEVER clears at Dusk
+            if (src === 'po' && lower.includes('3 attacks')) continue;
+            // Pukka's Poisoned kills tonight — do NOT clear at Dusk!
+            if (src === 'pukka' && lower.includes('poison')) {
+              warnings.push(`Pukka target: ${s.name} (${rem.label}) — do NOT clear at Dusk (dies on Pukka's step tonight).`);
+              continue;
+            }
+            // Courtier countdown
+            if (src === 'courtier' && lower.includes('drunk')) {
+              warnings.push(`Courtier countdown: ${s.name} (${rem.label}) — decrement Drunk 3 → 2 → 1 (expires on 3rd dusk).`);
+              continue;
+            }
+
+            // Dead-source lingering droisoning check (excludes Sweetheart & Puzzlemaster which persist after death)
             if (
-              lower !== 'is the drunk' &&
-              DUSK_EXPIRING_LABELS.some((k) => lower.includes(k))
+              DEAD_SOURCE_CLEANUP_IDS.has(src) &&
+              (lower.includes('poison') || lower.includes('drunk'))
+            ) {
+              const sourceSeats = seats.filter((x) => x.characterId === src);
+              if (sourceSeats.length > 0 && sourceSeats.every((x) => x.isDead)) {
+                const srcName = resolveCharacter(src, customChars)?.name ?? src;
+                warnings.push(`Dead source (${srcName}): clear lingering ${rem.label} on ${s.name}.`);
+                continue;
+              }
+            }
+
+            // True dusk-expiring effects
+            if (
+              DUSK_EXPIRING_SOURCES.has(src) ||
+              GENERIC_DUSK_LABELS.some((k) => lower.includes(k))
             ) {
               warnings.push(`Check dusk reminder: ${s.name} (${rem.label})`);
             }
           }
         }
+        if (seats.some((s) => s.characterId === 'goon' && !s.isDead)) {
+          warnings.push(
+            'Goon is alive: the 1st player to actively choose Goon tonight becomes Drunk until dusk and flips Goon to their alignment.'
+          );
+        }
       }
+
       if ((id === 'minioninfo' || id === 'demoninfo') && poppyGrowerAlive) {
         warnings.push('Poppy Grower is alive: Evil players do not learn each other.');
       }
@@ -133,8 +607,8 @@ export function buildNightSteps(
       if (id === 'minioninfo' && hasSummoner && !hasDemonInPlay) {
         warnings.push('Summoner game: there is no Demon yet; Minions only learn each other.');
       }
-      if ((id === 'minioninfo' || id === 'demoninfo') && hasLilMonsta) {
-        warnings.push("Lil' Monsta game: Minions wake together on Lil' Monsta step to pick babysitter and see 3 bluffs.");
+      if ((id === 'minioninfo' || id === 'demoninfo') && wraithAlive) {
+        warnings.push('Wraith is alive: Wraith may open eyes when evil players wake.');
       }
 
       steps.push({
@@ -151,14 +625,26 @@ export function buildNightSteps(
     const ch = resolveCharacter(id, customChars);
     if (!ch) continue;
 
-    const reminderText = nightType === 'first' ? ch.firstNightReminder : ch.otherNightReminder;
+    let reminderText = nightType === 'first' ? ch.firstNightReminder : ch.otherNightReminder;
+    const isGrantedOtherNight =
+      nightType === 'other' &&
+      !reminderText &&
+      GRANTED_ABILITY_OTHER_NIGHT.has(id);
+
+    if (isGrantedOtherNight) {
+      reminderText = "Wake this player (or the Demon for Boffin) at their granted ability's night timing.";
+    }
     if (!reminderText) continue;
 
     const matchingSeats = seats.filter(
       (s) =>
         s.characterId === id ||
         ((s.characterId === 'drunk' || s.characterId === 'marionette') &&
-          s.perceivedCharacterId === id)
+          s.perceivedCharacterId === id) ||
+        (nightType === 'first' &&
+          s.characterId === 'lunatic' &&
+          s.perceivedCharacterId === id &&
+          ch.team === 'demon')
     );
 
     const isFabledOrLoricActive = fabledIds.includes(id);
@@ -170,52 +656,74 @@ export function buildNightSteps(
       if (!scriptSet.has(id) && matchingSeats.length === 0) continue;
     }
 
-    const warnings: string[] = [];
-    if (vortoxAlive && ch.team === 'townsfolk') {
-      warnings.push('Vortox is in play: Townsfolk abilities must yield false info.');
-    }
-    for (const s of matchingSeats) {
-      if (s.isDead) {
-        const hasDeadAbility = s.reminders.some((r) => r.label.toLowerCase() === 'has ability');
-        if (s.characterId === 'zombuul') {
-          warnings.push(`${s.name} registers as Dead (Zombuul still wakes if nobody died today)`);
-        } else if (hasDeadAbility) {
-          warnings.push(`${s.name} is Dead (Has Ability: still wakes)`);
-        } else {
-          warnings.push(`${s.name} is Dead`);
-        }
-      }
-      if (s.characterId === 'drunk') {
-        warnings.push(`${s.name} is the Drunk (give false/arbitrary info)`);
-      }
-      if (s.characterId === 'marionette' && id !== 'marionette') {
-        warnings.push(`${s.name} is the Marionette (give false/arbitrary info)`);
-      }
-      const hasPoison = s.reminders.some((r) => r.label.toLowerCase().includes('poison'));
-      if (hasPoison) {
-        warnings.push(`${s.name} is Poisoned`);
-      }
-      const hasDrunk = s.reminders.some((r) => r.label.toLowerCase().includes('drunk'));
-      if (hasDrunk) {
-        warnings.push(`${s.name} is Drunk`);
-      }
-    }
-
     steps.push({
       id: ch.id,
       title: ch.name,
       reminder: reminderText,
       team: ch.team,
       seats: matchingSeats,
-      warnings,
+      warnings: buildCharacterWarnings(ch, matchingSeats),
     });
+  }
+
+  // Bone Collector Other-Night injection for dead First-Night-Only seats with "Has Ability"
+  if (nightType === 'other') {
+    for (const s of seats) {
+      if (!s.isDead) continue;
+      const hasBoneCollectorAbility = s.reminders.some(
+        (r) => r.label.toLowerCase() === 'has ability'
+      );
+      if (!hasBoneCollectorAbility) continue;
+      const ch = resolveCharacter(s.characterId, customChars);
+      if (!ch || !ch.firstNightReminder || ch.otherNightReminder) continue;
+      if (steps.some((st) => st.id === ch.id)) continue;
+
+      const dawnIdx = steps.findIndex((st) => st.id === 'dawn');
+      const step: NightStep = {
+        id: ch.id,
+        title: `${ch.name} (Bone Collector)`,
+        reminder: ch.firstNightReminder,
+        team: ch.team,
+        seats: [s],
+        warnings: buildCharacterWarnings(ch, [s], true),
+      };
+      if (dawnIdx >= 0) steps.splice(dawnIdx, 0, step);
+      else steps.push(step);
+    }
+  }
+
+  // Granted-ability roles (boffin, alchemist, apprentice) on Other Nights when in play (they aren't in OTHER_NIGHT_ORDER)
+  if (nightType === 'other') {
+    for (const gid of GRANTED_ABILITY_OTHER_NIGHT) {
+      if (steps.some((st) => st.id === gid)) continue;
+      const matchingSeats = seats.filter((s) => s.characterId === gid);
+      if (matchingSeats.length === 0) continue;
+      const ch = resolveCharacter(gid, customChars);
+      if (!ch) continue;
+      const dawnIdx = steps.findIndex((st) => st.id === 'dawn');
+      const step: NightStep = {
+        id: ch.id,
+        title: ch.name,
+        reminder: "Wake this player (or the Demon for Boffin) at their granted ability's night timing.",
+        team: ch.team,
+        seats: matchingSeats,
+        warnings: buildCharacterWarnings(ch, matchingSeats),
+      };
+      if (dawnIdx >= 0) steps.splice(dawnIdx, 0, step);
+      else steps.push(step);
+    }
   }
 
   // Append any inline custom characters that wake and aren't in the static night order array
   for (const custom of customChars) {
     const reminder = nightType === 'first' ? custom.firstNightReminder : custom.otherNightReminder;
     if (!reminder || steps.some((s) => s.id === custom.id)) continue;
-    const matchingSeats = seats.filter((s) => s.characterId === custom.id);
+    const matchingSeats = seats.filter(
+      (s) =>
+        s.characterId === custom.id ||
+        ((s.characterId === 'drunk' || s.characterId === 'marionette') &&
+          s.perceivedCharacterId === custom.id)
+    );
     if (inPlayOnly && matchingSeats.length === 0) continue;
     const dawnIdx = steps.findIndex((s) => s.id === 'dawn');
     const step: NightStep = {
@@ -224,7 +732,7 @@ export function buildNightSteps(
       reminder,
       team: custom.team,
       seats: matchingSeats,
-      warnings: matchingSeats.filter((s) => s.isDead).map((s) => `${s.name} is Dead`),
+      warnings: buildCharacterWarnings(custom, matchingSeats),
     };
     if (dawnIdx >= 0) steps.splice(dawnIdx, 0, step);
     else steps.push(step);

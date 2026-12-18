@@ -1,20 +1,36 @@
 import { useState } from 'react';
-import { UserPlus } from 'lucide-react';
-import type { Alignment } from '../../types/botc';
-import { FABLED_CHARACTERS, LORIC_CHARACTERS, TRAVELLERS } from '../../data/catalog';
+import { AlertTriangle, Eye, UserPlus } from 'lucide-react';
+import type { Alignment, FlashCardPayload } from '../../types/botc';
+import {
+  FABLED_CHARACTERS,
+  LORIC_CHARACTERS,
+  TRAVELLERS,
+  resolveCharacter,
+} from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
 import { ModalSheet } from '../ui/ModalSheet';
 
 interface TravellersFabledModalProps {
   open: boolean;
   onClose: () => void;
+  onLaunchFlashCard?: (payload: FlashCardPayload) => void;
 }
 
-export function TravellersFabledModal({ open, onClose }: TravellersFabledModalProps) {
+export function TravellersFabledModal({
+  open,
+  onClose,
+  onLaunchFlashCard,
+}: TravellersFabledModalProps) {
   const { state, dispatch } = useGame();
   const [travellerId, setTravellerId] = useState(TRAVELLERS[0]?.id ?? 'scapegoat');
   const [travellerName, setTravellerName] = useState('');
   const [alignment, setAlignment] = useState<Alignment>('good');
+  const [insertAt, setInsertAt] = useState<number | 'end'>('end');
+
+  const customChars = state.activeScript?.customCharacters ?? [];
+  const currentTravellerCount = state.seats.filter((s) => s.isTraveller).length;
+  const atTravellerCap = currentTravellerCount >= 5 || state.seats.length >= 20;
+  const duplicateTraveller = state.seats.some((s) => s.characterId === travellerId);
 
   const handleAddTraveller = () => {
     dispatch({
@@ -22,8 +38,27 @@ export function TravellersFabledModal({ open, onClose }: TravellersFabledModalPr
       characterId: travellerId,
       name: travellerName.trim() || `Traveller ${state.seats.length + 1}`,
       alignment,
+      insertAt: insertAt === 'end' ? undefined : insertAt,
     });
     setTravellerName('');
+  };
+
+  const handleShowDemonToEvilTraveller = () => {
+    if (!onLaunchFlashCard) return;
+    const demonSeats = state.seats.filter(
+      (s) =>
+        resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+        s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
+    );
+    onClose();
+    onLaunchFlashCard({
+      preset: 'demon',
+      headline: 'This is the Demon',
+      subtext: 'Evil Traveller Info (do NOT show Minions)',
+      playerNames: demonSeats.length
+        ? demonSeats.map((s) => `#${s.index + 1} ${s.name}`)
+        : ['No Demon in play'],
+    });
   };
 
   return (
@@ -36,12 +71,19 @@ export function TravellersFabledModal({ open, onClose }: TravellersFabledModalPr
       <div className="space-y-6">
         {/* Add Traveller */}
         <section className="space-y-3 rounded-xl bg-[#0E0D12] border border-[#9B6BFF]/30 p-4">
-          <h3 className="font-display text-base font-semibold text-[#9B6BFF] flex items-center gap-2">
-            <UserPlus className="w-4 h-4" />
-            <span>Add late-joining Traveller</span>
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-base font-semibold text-[#9B6BFF] flex items-center gap-2">
+              <UserPlus className="w-4 h-4" />
+              <span>Add late-joining Traveller</span>
+            </h3>
+            <span className="text-xs text-[#ABA293] tabular-nums">
+              {currentTravellerCount}/5 Travellers · {state.seats.length}/20 seats
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select
+              aria-label="Traveller character"
               value={travellerId}
               onChange={(e) => setTravellerId(e.target.value)}
               className="rounded-xl bg-[#181620] border border-[#C8A253]/25 px-3 py-2 text-sm text-[#F2EAD8]"
@@ -82,9 +124,69 @@ export function TravellersFabledModal({ open, onClose }: TravellersFabledModalPr
               </button>
             </div>
           </div>
+
+          {/* Seat Position Selector (affects neighbor abilities) */}
+          <label className="space-y-1 block">
+            <span className="text-xs text-[#ABA293]">
+              Seat position in circle (impacts neighbor abilities like Empath, Chef, Tea Lady)
+            </span>
+            <select
+              aria-label="Seat position"
+              value={insertAt === 'end' ? 'end' : String(insertAt)}
+              onChange={(e) =>
+                setInsertAt(e.target.value === 'end' ? 'end' : Number(e.target.value))
+              }
+              className="w-full rounded-xl bg-[#181620] border border-[#C8A253]/25 px-3 py-2 text-xs text-[#F2EAD8]"
+            >
+              <option value="end">End of circle (after #{state.seats.length})</option>
+              {state.seats.map((s) => (
+                <option key={s.index} value={s.index}>
+                  Before #{s.index + 1} {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <p className="text-xs text-[#ABA293]">
             {TRAVELLERS.find((t) => t.id === travellerId)?.ability}
           </p>
+
+          {alignment === 'evil' && (
+            <div className="rounded-lg bg-[#2A1118] border border-[#E02847]/45 px-3 py-2 text-xs text-[#F2EAD8] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span>
+                <strong className="text-[#E02847]">Evil Traveller rule:</strong> When an Evil Traveller joins mid-game, privately show them <strong>who the Demon is (NOT the Minions)</strong>.
+              </span>
+              {onLaunchFlashCard && (
+                <button
+                  type="button"
+                  onClick={handleShowDemonToEvilTraveller}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#C8A253] text-[#0E0D12] font-bold text-[11px]"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>Show Demon Card</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {(atTravellerCap || duplicateTraveller) && (
+            <div className="rounded-lg bg-[#241B2F] border border-[#C8A253]/45 px-3 py-2 text-xs text-[#C8A253] flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                {atTravellerCap && (
+                  <div>
+                    Official cap reached (max 5 Travellers / 20 total players). You may still override if running a larger group.
+                  </div>
+                )}
+                {duplicateTraveller && (
+                  <div>
+                    {TRAVELLERS.find((t) => t.id === travellerId)?.name} is already seated in the circle.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleAddTraveller}

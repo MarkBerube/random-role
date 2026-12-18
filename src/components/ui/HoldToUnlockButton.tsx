@@ -14,7 +14,8 @@ export function HoldToUnlockButton({
   label = 'Hold to Open Grimoire',
   holdDurationMs = 1500,
 }: HoldToUnlockButtonProps) {
-  const hasPin = pin.trim().length === 4;
+  const trimmedPin = pin.trim();
+  const hasPin = trimmedPin.length === 4;
   const [entered, setEntered] = useState('');
   const [error, setError] = useState(false);
 
@@ -40,8 +41,7 @@ export function HoldToUnlockButton({
   }, []);
 
   const beginHold = () => {
-    if (unlockedRef.current) return;
-    cancelHold();
+    if (unlockedRef.current || intervalRef.current) return;
     setHolding(true);
     startTimeRef.current = Date.now();
     intervalRef.current = setInterval(() => {
@@ -57,11 +57,13 @@ export function HoldToUnlockButton({
   };
 
   const handleDigit = (digit: string) => {
+    if (unlockedRef.current) return;
     setError(false);
     const next = (entered + digit).slice(0, 4);
     setEntered(next);
     if (next.length === 4) {
-      if (next === pin) {
+      if (next === trimmedPin) {
+        unlockedRef.current = true;
         onUnlock();
       } else {
         setError(true);
@@ -147,6 +149,7 @@ export function HoldToUnlockButton({
         onPointerUp={cancelHold}
         onPointerLeave={cancelHold}
         onPointerCancel={cancelHold}
+        onBlur={cancelHold}
         onKeyDown={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
             e.preventDefault();
@@ -192,7 +195,9 @@ export function HoldToUnlockButton({
         </span>
         <span>{label}</span>
       </button>
-      <span className="text-xs text-[#ABA293]">Press and hold for 1.5 seconds</span>
+      <span className="text-xs text-[#ABA293]">
+        Press and hold for {(holdDurationMs / 1000).toFixed(1).replace(/\.0$/, '')} seconds
+      </span>
     </div>
   );
 }

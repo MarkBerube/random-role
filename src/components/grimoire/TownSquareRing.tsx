@@ -3,7 +3,9 @@ import { AlertTriangle, Moon, Sun, Sparkles, X } from 'lucide-react';
 import type { Seat } from '../../types/botc';
 import { resolveCharacter } from '../../data/catalog';
 import { detectPostDrawPrompts } from '../../engine/bagBuilder';
+import { getBaseDistribution } from '../../engine/distribution';
 import { useGame } from '../../state/GameContext';
+import { isSeatDroisoned } from '../../state/gameReducer';
 import { TokenMedallion } from '../ui/TokenMedallion';
 
 export interface RingPosition {
@@ -19,6 +21,8 @@ export interface RingLayout {
   tokenSize: number;
   centerX: number;
   centerY: number;
+  rx: number;
+  ry: number;
 }
 
 export function computeRingLayout(
@@ -32,27 +36,37 @@ export function computeRingLayout(
   const centerX = w / 2;
   const centerY = h / 2;
 
-  // Estimate maximum token size that fits without adjacent overlap
-  const provisionalSize = n <= 8 ? 80 : n <= 12 ? 70 : n <= 15 ? 60 : 50;
-  const padX = Math.max(10, Math.round(provisionalSize * 0.22));
-  const padY = Math.max(24, Math.round(provisionalSize * 0.42));
+  const isCompactMobile = w < 440;
+  const provisionalSize =
+    n <= 8 ? (isCompactMobile ? 68 : 80)
+      : n <= 12 ? (isCompactMobile ? 56 : 70)
+        : n <= 15 ? (isCompactMobile ? 48 : 60)
+          : isCompactMobile ? 44 : 50;
 
-  let rx = Math.max(70, w / 2 - provisionalSize / 2 - padX);
-  let ry = Math.max(90, h / 2 - provisionalSize / 2 - padY);
+  // Reserve space for the name pill below each token so left/right edges never clip inside overflow-hidden
+  const namePillHalfW = n >= 15 ? 36 : isCompactMobile ? 38 : 46;
+  const padX = Math.max(10, namePillHalfW - provisionalSize / 2 + 8);
+  const padY = Math.max(26, Math.round(provisionalSize * 0.44));
+
+  let rx = Math.max(60, w / 2 - provisionalSize / 2 - padX);
+  let ry = Math.max(84, h / 2 - provisionalSize / 2 - padY);
 
   // Exact minimum chord distance along an ellipse happens at the sharper curvature point
   const stepAngle = (2 * Math.PI) / n;
   const minChord = Math.min(rx, ry) * 2 * Math.sin(stepAngle / 2);
+  const minSizeFloor = n >= 16 ? 34 : 40;
   const tokenSize = Math.max(
-    42,
-    Math.min(82, Math.floor(Math.min(provisionalSize, minChord * 0.96)))
+    minSizeFloor,
+    Math.min(82, Math.floor(Math.min(provisionalSize, minChord * 0.94)))
   );
 
-  // Recompute radii with final tokenSize so medallions never clip container edges
-  rx = Math.max(60, w / 2 - tokenSize / 2 - 12);
-  ry = Math.max(80, h / 2 - tokenSize / 2 - 26);
+  // Recompute radii with final tokenSize & name-pill clearance so medallions and name labels stay inside bounds
+  const horizontalReserve = Math.max(tokenSize / 2, namePillHalfW) + 6;
+  rx = Math.max(52, w / 2 - horizontalReserve);
+  ry = Math.max(76, h / 2 - tokenSize / 2 - 26);
 
-  const innerScale = n > 14 ? 0.64 : 0.68;
+  // Keep orbiting reminders close to their seat token and clear of the center telemetry hub
+  const innerScale = isCompactMobile ? 0.74 : n > 14 ? 0.68 : 0.7;
   const positions: RingPosition[] = [];
 
   for (let i = 0; i < n; i++) {
@@ -64,7 +78,7 @@ export function computeRingLayout(
     positions.push({ x, y, innerX, innerY, angle });
   }
 
-  return { positions, tokenSize, centerX, centerY };
+  return { positions, tokenSize, centerX, centerY, rx, ry };
 }
 
 interface TownSquareRingProps {
@@ -102,11 +116,40 @@ export function TownSquareRing({
 
   const aliveCount = state.seats.filter((s) => !s.isDead).length;
   const aliveNonTravellers = state.seats.filter((s) => !s.isDead && !s.isTraveller).length;
+  const aliveTravellersCount = state.seats.filter((s) => !s.isDead && s.isTraveller).length;
   const hasTravellers = state.seats.some((s) => s.isTraveller);
-  const hasAliveVoudon = state.seats.some((s) => s.characterId === 'voudon' && !s.isDead);
+  const hasAliveVoudon = state.seats.some(
+    (s) => s.characterId === 'voudon' && !s.isDead && !isSeatDroisoned(s)
+  );
   const votesToExecute = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
   const evilCount = state.seats.filter((s) => s.alignment === 'evil').length;
   const goodCount = state.seats.length - evilCount;
+
+  // Spirit of Ivory live cap guard (max 1 extra evil beyond base setup)
+  const nonTravTotal = state.seats.filter((s) => !s.isTraveller).length || state.seats.length;
+  const baseDist = getBaseDistribution(nonTravTotal);
+  const spiritOfIvoryCapped =
+    state.activeFabledIds.includes('spiritofivory') &&
+    nonTravTotal >= 5 &&
+    evilCount >= baseDist.minion + baseDist.demon + 1;
+
+  // Mayor + Travellers Final 3 nuance
+  const hasAliveMayor = state.seats.some(
+    (s) => s.characterId === 'mayor' && !s.isDead && !isSeatDroisoned(s)
+  );
+  const mayorBlockedByTravellers =
+    hasAliveMayor && aliveNonTravellers === 3 && aliveTravellersCount > 0;
+
+  // Active win-condition modifiers strip
+  const winModifierLabels: string[] = [];
+  if (state.seats.some((s) => s.characterId === 'eviltwin' && !s.isDead)) winModifierLabels.push('Evil Twin');
+  if (state.seats.some((s) => s.characterId === 'heretic')) winModifierLabels.push('Heretic');
+  if (state.seats.some((s) => s.characterId === 'mastermind' && !s.isDead)) winModifierLabels.push('Mastermind');
+  if (state.seats.some((s) => s.characterId === 'vortox' && !s.isDead)) winModifierLabels.push('Vortox');
+  if (state.seats.some((s) => s.characterId === 'leviathan' && !s.isDead)) winModifierLabels.push('Leviathan');
+  if (state.seats.some((s) => s.characterId === 'riot' && !s.isDead)) winModifierLabels.push('Riot');
+  if (hasAliveMayor) winModifierLabels.push('Mayor');
+  if (state.seats.some((s) => s.characterId === 'politician')) winModifierLabels.push('Politician');
 
   const onTheBlockNom = state.nominations.find(
     (n) => n.day === state.dayNumber && n.isOnTheBlock
@@ -118,8 +161,9 @@ export function TownSquareRing({
         state.seats,
         state.hasPendingMarionette,
         state.hasPendingLordOfTyphon,
-        customChars
-      );
+        customChars,
+        state.hasLilMonsta
+      ).filter((p) => !state.dismissedPostDrawTypes.includes(p.type));
 
   const handleAutoMarionette = (eligible: number[]) => {
     if (eligible.length === 0) return;
@@ -127,9 +171,11 @@ export function TownSquareRing({
     dispatch({ type: 'ASSIGN_MARIONETTE', seatIndex: pick });
   };
 
+  const nameMaxWidth = state.seats.length >= 15 ? 'max-w-[70px]' : 'max-w-[88px]';
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      {/* Night 1 Post-Draw Banners (Marionette / Lord of Typhon) */}
+      {/* Night 1 Post-Draw Banners (Marionette / Lord of Typhon / Bounty Hunter) */}
       {postDrawPrompts.length > 0 && (
         <div className="px-4 pt-3 space-y-2 max-w-3xl mx-auto w-full">
           {postDrawPrompts.map((prompt) => (
@@ -151,9 +197,9 @@ export function TownSquareRing({
                     <p className="text-xs text-[#F2EAD8]/90 mt-0.5">
                       {prompt.warning ??
                         (prompt.type === 'marionette'
-                          ? 'Choose one of the Demon\'s Good neighbors to secretly become the Marionette.'
+                          ? "Choose one of the Demon's Good neighbors to secretly become the Marionette."
                           : prompt.type === 'bountyhunter'
-                            ? 'Bounty Hunter is in play: pick 1 Townsfolk to start Evil.'
+                            ? 'Bounty Hunter is in play: pick 1 Townsfolk to start Evil (wake them Night 1 to show Evil).'
                             : 'Verify Evil players sit in a contiguous line with Lord of Typhon in the middle (tap seats to swap).')}
                     </p>
                   </div>
@@ -161,7 +207,9 @@ export function TownSquareRing({
                 <button
                   type="button"
                   aria-label="Dismiss setup prompt"
-                  onClick={() => dispatch({ type: 'DISMISS_POST_DRAW' })}
+                  onClick={() =>
+                    dispatch({ type: 'DISMISS_POST_DRAW', promptType: prompt.type })
+                  }
                   className="text-[#ABA293] hover:text-[#F2EAD8] p-1"
                 >
                   <X className="w-4 h-4" />
@@ -223,7 +271,7 @@ export function TownSquareRing({
                     onClick={() => handleAutoMarionette(prompt.eligibleNeighborIndices)}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#C8A253] text-[#0E0D12] hover:bg-[#d8b464]"
                   >
-                    Auto-Pick Demon Neighbor
+                    Auto-Pick Neighbor
                   </button>
                 </div>
               )}
@@ -237,7 +285,7 @@ export function TownSquareRing({
         ref={containerRef}
         className="relative flex-1 min-h-[430px] sm:min-h-[540px] w-full max-w-4xl mx-auto overflow-hidden"
       >
-        {/* Subtle circular Grimoire felt guide ring */}
+        {/* Subtle circular Grimoire felt guide ring (synced to layout rx/ry) */}
         <svg
           className="pointer-events-none absolute inset-0 w-full h-full"
           aria-hidden="true"
@@ -245,8 +293,8 @@ export function TownSquareRing({
           <ellipse
             cx={layout.centerX}
             cy={layout.centerY}
-            rx={Math.max(40, dims.width / 2 - layout.tokenSize / 2 - 12)}
-            ry={Math.max(60, dims.height / 2 - layout.tokenSize / 2 - 26)}
+            rx={layout.rx}
+            ry={layout.ry}
             fill="none"
             stroke="rgba(200,162,83,0.16)"
             strokeWidth="1.5"
@@ -254,16 +302,16 @@ export function TownSquareRing({
           />
         </svg>
 
-        {/* Center Live Telemetry Hub */}
+        {/* Center Live Telemetry Hub (z-30 so orbiting reminder chips never block Phase/Bluffs controls) */}
         <div
           style={{ left: layout.centerX, top: layout.centerY }}
-          className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center text-center gap-1.5 z-10 max-w-[175px] sm:max-w-[230px]"
+          className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center text-center gap-1.5 z-30 max-w-[144px] sm:max-w-[230px]"
         >
           <button
             type="button"
             onClick={() => dispatch({ type: 'ADVANCE_PHASE' })}
             title="Advance Night/Day phase"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#181620] border border-[#C8A253]/45 text-xs sm:text-sm font-semibold text-[#F2EAD8] hover:border-[#C8A253] transition-colors duration-150"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#181620] border border-[#C8A253]/45 text-xs sm:text-sm font-semibold text-[#F2EAD8] hover:border-[#C8A253] transition-colors duration-150 shadow"
           >
             {state.dayPhase === 'night' ? (
               <Moon className="w-3.5 h-3.5 text-[#4B8BF5]" />
@@ -275,7 +323,7 @@ export function TownSquareRing({
             </span>
           </button>
 
-          <div className="text-xs text-[#ABA293] tabular-nums space-y-0.5">
+          <div className="text-[11px] sm:text-xs text-[#ABA293] tabular-nums space-y-0.5">
             <div>
               Alive:{' '}
               <strong data-testid="alive-count" className="text-[#F2EAD8]">
@@ -288,13 +336,31 @@ export function TownSquareRing({
               <span className="text-[#D94848]">{evilCount} Evil</span>
             </div>
             {state.seats.length >= 5 && aliveNonTravellers <= 2 && (
-              <div className="text-[11px] font-semibold text-[#E02847]">
+              <div className="text-[10px] sm:text-[11px] font-semibold text-[#E02847]">
                 {aliveNonTravellers} non-Travellers alive (Evil wins if Demon lives)
               </div>
             )}
             {state.seats.length >= 5 && aliveNonTravellers === 3 && (
-              <div className="text-[11px] font-semibold text-[#C8A253]">
+              <div className="text-[10px] sm:text-[11px] font-semibold text-[#C8A253]">
                 Final Day (3 non-Travellers alive{hasTravellers ? ', Travellers excluded' : ''})
+              </div>
+            )}
+            {mayorBlockedByTravellers && (
+              <div className="text-[10px] font-semibold text-[#4B8BF5]">
+                Mayor: Travellers count toward 3-alive win — exile Travellers first!
+              </div>
+            )}
+            {spiritOfIvoryCapped && (
+              <div className="text-[10px] font-bold text-[#E02847] bg-[#2A1118] border border-[#E02847]/60 rounded px-1.5 py-0.5">
+                Spirit of Ivory: NO MORE EVIL
+              </div>
+            )}
+            {winModifierLabels.length > 0 && (
+              <div
+                title="Win priority: Good wins ties. Order: Evil Twin (blocks Good) → Heretic (flips winner) → Politician (personal flip)."
+                className="text-[10px] text-[#C8A253]/90 truncate max-w-full"
+              >
+                Win mods: {winModifierLabels.join(' · ')}
               </div>
             )}
           </div>
@@ -348,16 +414,18 @@ export function TownSquareRing({
                   ariaLabel={`${seat.name}, ${char?.name ?? 'Unknown'}`}
                   onClick={() => onSelectSeat(seat.index)}
                 />
-                <span className="mt-1 px-1.5 py-0.5 rounded bg-[#0E0D12]/85 text-[11px] font-medium text-[#F2EAD8] max-w-[92px] truncate leading-tight">
+                <span
+                  className={`mt-1 px-1.5 py-0.5 rounded bg-[#0E0D12]/85 text-[10px] sm:text-[11px] font-medium text-[#F2EAD8] ${nameMaxWidth} truncate leading-tight`}
+                >
                   {seat.index + 1}. {seat.name}
                 </span>
               </div>
 
-              {/* Orbiting Reminder Chips */}
+              {/* Orbiting Reminder Chips (z-25: above tokens, below center hub z-30) */}
               {seat.reminders.length > 0 && (
                 <div
                   style={{ left: pos.innerX, top: pos.innerY }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-30 flex flex-wrap justify-center gap-1 max-w-[92px] pointer-events-auto"
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-wrap justify-center gap-1 max-w-[84px] pointer-events-auto"
                 >
                   {seat.reminders.map((rem) => (
                     <button
@@ -365,7 +433,7 @@ export function TownSquareRing({
                       type="button"
                       onClick={() => onSelectSeat(seat.index)}
                       title={`Reminder: ${rem.label} (tap seat to edit)`}
-                      className="px-1.5 py-0.5 rounded-full bg-[#241B2F] border border-[#C8A253]/65 text-[10px] font-semibold text-[#F2EAD8] shadow leading-tight truncate max-w-[84px]"
+                      className="px-1.5 py-0.5 rounded-full bg-[#241B2F] border border-[#C8A253]/65 text-[10px] font-semibold text-[#F2EAD8] shadow leading-tight truncate max-w-[78px]"
                     >
                       {rem.label}
                     </button>

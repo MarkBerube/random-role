@@ -34,10 +34,16 @@ describe('Final review Critical & Important regression tests', () => {
   });
 
   it('1. sanitizes partial/missing-field localStorage sessions and rejects invalid phase states', () => {
-    // Missing arrays like undoStack, nominations, demonBluffs should hydrate safely
+    // Missing arrays like undoStack, nominations, demonBluffs should hydrate safely for a valid session
     localStorage.setItem(
       SESSION_STORAGE_KEY,
-      JSON.stringify({ schemaVersion: 1, phase: 'grimoire', seats: [], bag: [] })
+      JSON.stringify({
+        schemaVersion: 1,
+        phase: 'grimoire',
+        activeScript: tb,
+        seats: [makeSeat(0, 'Alice', 'washerwoman')],
+        bag: [{ characterId: 'washerwoman', count: 1 }],
+      })
     );
     const loaded = loadSession();
     expect(loaded).not.toBeNull();
@@ -45,6 +51,11 @@ describe('Final review Critical & Important regression tests', () => {
     expect(Array.isArray(loaded?.nominations)).toBe(true);
     expect(Array.isArray(loaded?.demonBluffs)).toBe(true);
     expect(Array.isArray(loaded?.activeFabledIds)).toBe(true);
+
+    // Phase 'grimoire' with empty seats / null script must be rejected -> null
+    expect(
+      sanitizeGameState({ schemaVersion: 1, phase: 'grimoire', seats: [], bag: [] })
+    ).toBeNull();
 
     // Phase 'setup' with null activeScript must be rejected -> null
     expect(

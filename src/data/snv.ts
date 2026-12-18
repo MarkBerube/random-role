@@ -283,7 +283,7 @@ export const SNV_CHARACTERS: Character[] = [
     firstNight: 0,
     firstNightReminder: '',
     otherNight: 0,
-    otherNightReminder: 'The Vigormortis points to a player; they die. If a Minion dies this way, mark them Has Ability and poison 1 Townsfolk neighbor.',
+    otherNightReminder: 'The Vigormortis points to a player; they die. If a Minion dies this way, mark them Has Ability and poison 1 closest Townsfolk neighbor (skipping non-Townsfolk).',
     reminders: ['Dead', 'Has Ability', 'Has Ability', 'Has Ability', 'Poisoned', 'Poisoned', 'Poisoned'],
     setup: true,
     setupNote: '-1 Outsider, +1 Townsfolk.',
@@ -297,7 +297,7 @@ export const SNV_CHARACTERS: Character[] = [
     firstNight: 0,
     firstNightReminder: '',
     otherNight: 0,
-    otherNightReminder: 'The No Dashii points to a player; they die. Ensure the No Dashii\'s two nearest Townsfolk neighbors are marked Poisoned.',
+    otherNightReminder: 'The No Dashii points to a player; they die. Ensure the No Dashii\'s two nearest Townsfolk neighbors (skipping Outsiders/Minions/Travellers, alive or dead) are marked Poisoned.',
     reminders: ['Dead', 'Poisoned', 'Poisoned'],
   },
   {

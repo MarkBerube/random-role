@@ -17,7 +17,9 @@ import {
   FABLED_CHARACTERS,
   LORIC_CHARACTERS,
   resolveCharacter,
+  sortCharactersSAO,
 } from '../../data/catalog';
+import { findMutualExclusionConflicts } from '../../engine/bagBuilder';
 import {
   computeSetupAdjustments,
   getBaseDistribution,
@@ -56,13 +58,17 @@ export function BagSetupScreen() {
   }, [state.bag]);
 
   const bagTotal = useMemo(
-    () => state.bag.reduce((sum, entry) => sum + entry.count, 0),
+    () =>
+      state.bag
+        .filter((e) => e.characterId !== 'lilmonsta')
+        .reduce((sum, entry) => sum + entry.count, 0),
     [state.bag]
   );
 
   const bagCountsByTeam = useMemo(() => {
     const counts = { townsfolk: 0, outsider: 0, minion: 0, demon: 0 };
     for (const entry of state.bag) {
+      if (entry.characterId === 'lilmonsta') continue;
       const ch = resolveCharacter(entry.characterId, customChars);
       if (ch && ch.team in counts) {
         counts[ch.team as keyof typeof counts] += entry.count;
@@ -72,48 +78,81 @@ export function BagSetupScreen() {
   }, [state.bag, customChars]);
 
   const setupAdjustments = useMemo(
-    () => computeSetupAdjustments(state.bag, state.activeFabledIds, customChars),
-    [state.bag, state.activeFabledIds, customChars]
+    () =>
+      computeSetupAdjustments(
+        state.bag,
+        [...state.activeFabledIds, ...state.activeLoricIds],
+        customChars,
+        state.hasLilMonsta
+      ),
+    [state.bag, state.activeFabledIds, state.activeLoricIds, customChars, state.hasLilMonsta]
+  );
+
+  const mutualConflicts = useMemo(
+    () =>
+      findMutualExclusionConflicts(
+        state.bag.filter((b) => b.count > 0).map((b) => b.characterId),
+        state.hasLilMonsta
+      ),
+    [state.bag, state.hasLilMonsta]
   );
 
   const hasDrunk = (bagMap.get('drunk') ?? 0) > 0;
   const hasLunatic = (bagMap.get('lunatic') ?? 0) > 0;
+  const hasPope = state.activeLoricIds.includes('pope');
+  const hasTor = state.activeLoricIds.includes('tor');
+  const hasToymaker = state.activeFabledIds.includes('toymaker');
 
   const unusedTownsfolk = useMemo(
     () =>
-      scriptCharacters.filter(
-        (c) => c.team === 'townsfolk' && (bagMap.get(c.id) ?? 0) === 0
+      sortCharactersSAO(
+        scriptCharacters.filter(
+          (c) =>
+            c.team === 'townsfolk' &&
+            c.id !== 'atheist' &&
+            (bagMap.get(c.id) ?? 0) === 0
+        )
       ),
     [scriptCharacters, bagMap]
   );
 
   const scriptDemons = useMemo(
-    () => scriptCharacters.filter((c) => c.team === 'demon'),
+    () =>
+      sortCharactersSAO(
+        scriptCharacters.filter((c) => c.team === 'demon' && c.id !== 'lilmonsta')
+      ),
     [scriptCharacters]
   );
 
   const bluffCandidates = useMemo(
     () =>
-      scriptCharacters.filter(
-        (c) =>
-          (c.team === 'townsfolk' || c.team === 'outsider') &&
-          (bagMap.get(c.id) ?? 0) === 0 &&
-          c.id !== state.substitutions.drunkPerceivedId
+      sortCharactersSAO(
+        scriptCharacters.filter(
+          (c) =>
+            (c.team === 'townsfolk' || c.team === 'outsider') &&
+            c.id !== 'drunk' &&
+            c.id !== 'atheist' &&
+            (hasPope ||
+              ((bagMap.get(c.id) ?? 0) === 0 &&
+                c.id !== state.substitutions.drunkPerceivedId))
+        )
       ),
-    [scriptCharacters, bagMap, state.substitutions.drunkPerceivedId]
+    [scriptCharacters, bagMap, state.substitutions.drunkPerceivedId, hasPope]
   );
 
   if (!script) return null;
 
   const filteredByTeam = (team: Team) => {
     const q = roleSearch.trim().toLowerCase();
-    return scriptCharacters.filter((c) => {
-      if (c.team !== team) return false;
-      if (q && !c.name.toLowerCase().includes(q) && !c.ability.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
-    });
+    return sortCharactersSAO(
+      scriptCharacters.filter((c) => {
+        if (c.team !== team) return false;
+        if (q && !c.name.toLowerCase().includes(q) && !c.ability.toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      })
+    );
   };
 
   const toggleBluff = (id: string) => {
@@ -245,35 +284,80 @@ export function BagSetupScreen() {
                 </span>
               </div>
             </div>
-            <div className="col-span-2 sm:col-span-1 rounded-xl bg-[#0E0D12] p-3 border border-[#C8A253]/30">
-              <div className="text-xs text-[#C8A253]">Bag total</div>
-              <div
-                data-testid="bag-total"
-                className={[
-                  'text-lg font-bold',
-                  bagTotal === state.playerCount ? 'text-[#2E9E6B]' : 'text-[#C8A253]',
-                ].join(' ')}
-              >
-                {bagTotal} / {state.playerCount}
+            <div className="col-span-2 sm:col-span-1 rounded-xl bg-[#0E0D12] p-3 border border-[#C8A253]/30 flex flex-col justify-between gap-1.5">
+              <div>
+                <div className="text-xs text-[#C8A253]">Bag total</div>
+                <div
+                  data-testid="bag-total"
+                  className={[
+                    'text-lg font-bold',
+                    bagTotal === state.playerCount ? 'text-[#2E9E6B]' : 'text-[#C8A253]',
+                  ].join(' ')}
+                >
+                  {bagTotal} / {state.playerCount}
+                </div>
               </div>
+              {bagTotal !== state.playerCount && (
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: 'AUTO_BUILD_BAG' })}
+                  className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-[#C8A253]/20 border border-[#C8A253]/50 text-[#C8A253] hover:bg-[#C8A253]/30 transition-colors text-left"
+                >
+                  Re-balance for {state.playerCount} players
+                </button>
+              )}
             </div>
           </div>
 
           {teensy && (
-            <div className="rounded-xl bg-[#221F2D] border border-[#C8A253]/35 px-4 py-2.5 text-sm text-[#F2EAD8] flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#C8A253] shrink-0 mt-0.5" />
+            <div className="rounded-xl bg-[#221F2D] border border-[#C8A253]/35 px-4 py-2.5 text-sm text-[#F2EAD8] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <Sparkles className="w-4 h-4 text-[#C8A253] shrink-0 mt-0.5" />
+                <span>
+                  <strong>5–6 player core rule (all editions):</strong> Minions and Demon do not learn each other and Demon gets no bluffs unless Toymaker is active.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'TOGGLE_FABLED', id: 'toymaker' })}
+                className={[
+                  'shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+                  hasToymaker
+                    ? 'bg-[#D4AF37]/25 border-[#D4AF37] text-[#F2EAD8]'
+                    : 'bg-[#0E0D12] border-[#C8A253]/40 text-[#C8A253] hover:bg-[#181620]',
+                ].join(' ')}
+              >
+                {hasToymaker ? 'Toymaker Active ✓' : 'Add Toymaker'}
+              </button>
+            </div>
+          )}
+
+          {hasTor && (
+            <div className="rounded-xl bg-[#16231D] border border-[#2E9E6B]/45 px-4 py-2.5 text-sm text-[#F2EAD8] flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-[#2E9E6B] shrink-0 mt-0.5" />
               <span>
-                <strong>Teensyville rules (5–6 players):</strong> Minions and Demon do not learn each other and Demon gets no bluffs unless Toymaker is active.
+                <strong>Tor Loric active:</strong> Do not pass the bag around. Players do not learn their character or alignment until death — use <strong>Assign Roles Blind &amp; Open Grimoire (Tor)</strong> below.
               </span>
             </div>
           )}
 
-          {state.activeLoricIds.includes('tor') && (
-            <div className="rounded-xl bg-[#16231D] border border-[#2E9E6B]/45 px-4 py-2.5 text-sm text-[#F2EAD8] flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#2E9E6B] shrink-0 mt-0.5" />
-              <span>
-                <strong>Tor Loric active:</strong> Players do not draw tokens or learn their role until death. Use <strong>Skip Draw → Grimoire</strong> to deal secretly.
-              </span>
+          {mutualConflicts.length > 0 && (
+            <div role="alert" className="rounded-xl bg-[#2A1118] border border-[#E02847]/60 px-4 py-3 space-y-1">
+              <div className="text-xs font-semibold text-[#E02847] flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Mutual-exclusion jinx conflict in bag</span>
+              </div>
+              <ul className="text-xs text-[#F2EAD8]/90 space-y-1">
+                {mutualConflicts.map((j) => (
+                  <li key={`${j.id1}_${j.id2}`}>
+                    <strong>
+                      {resolveCharacter(j.id1, customChars)?.name ?? j.id1} +{' '}
+                      {resolveCharacter(j.id2, customChars)?.name ?? j.id2}:
+                    </strong>{' '}
+                    {j.rule}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -394,15 +478,22 @@ export function BagSetupScreen() {
                   <Lock className="w-4 h-4 text-[#C8A253]" />
                   <span>Optional 4-digit GM Unlock PIN:</span>
                 </div>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={state.gmPin}
-                  onChange={(e) => dispatch({ type: 'SET_GM_PIN', pin: e.target.value })}
-                  placeholder="Leave blank for Hold-to-Unlock"
-                  className="sm:w-64 rounded-lg bg-[#0E0D12] border border-[#C8A253]/25 px-3 py-2 text-sm text-[#F2EAD8] tabular-nums focus:outline-none focus:border-[#C8A253]"
-                />
+                <div className="space-y-1">
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={state.gmPin}
+                    onChange={(e) => dispatch({ type: 'SET_GM_PIN', pin: e.target.value })}
+                    placeholder="Leave blank for Hold-to-Unlock"
+                    className="sm:w-64 rounded-lg bg-[#0E0D12] border border-[#C8A253]/25 px-3 py-2 text-sm text-[#F2EAD8] tabular-nums focus:outline-none focus:border-[#C8A253]"
+                  />
+                  {state.gmPin.length > 0 && state.gmPin.length < 4 && (
+                    <p className="text-xs text-[#C8A253]">
+                      Enter all 4 digits to enable PIN lock ({state.gmPin.length}/4 entered — currently using Hold-to-Unlock).
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -515,7 +606,8 @@ export function BagSetupScreen() {
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {list.map((ch) => {
-                      const count = bagMap.get(ch.id) ?? 0;
+                      const isLilMonsta = ch.id === 'lilmonsta';
+                      const count = isLilMonsta ? (state.hasLilMonsta ? 1 : 0) : (bagMap.get(ch.id) ?? 0);
                       const inBag = count > 0;
                       return (
                         <div
@@ -533,52 +625,77 @@ export function BagSetupScreen() {
                             className="w-8 h-8 shrink-0 mt-0.5"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-semibold text-[#F2EAD8]">
                                 {ch.name}
                               </span>
                               {ch.setup && (
                                 <span className="text-[11px] text-[#C8A253]">Setup</span>
                               )}
+                              {isLilMonsta && (
+                                <span className="text-[11px] text-[#E02847]">Babysitter (0 in bag)</span>
+                              )}
                             </div>
                             <p className="text-xs text-[#ABA293] leading-relaxed mt-0.5">
                               {ch.ability}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                          {isLilMonsta ? (
                             <button
                               type="button"
-                              aria-label={`Remove ${ch.name}`}
-                              disabled={count === 0}
+                              aria-label={state.hasLilMonsta ? `Remove ${ch.name}` : `Add ${ch.name}`}
                               onClick={() =>
                                 dispatch({
                                   type: 'SET_BAG_COUNT',
-                                  characterId: ch.id,
-                                  count: count - 1,
+                                  characterId: 'lilmonsta',
+                                  count: state.hasLilMonsta ? 0 : 1,
                                 })
                               }
-                              className="w-8 h-8 rounded-lg bg-[#0E0D12] border border-[#C8A253]/25 flex items-center justify-center text-[#F2EAD8] disabled:opacity-30 hover:border-[#C8A253]"
+                              className={[
+                                'px-2.5 py-1.5 rounded-lg text-xs font-semibold border shrink-0 transition-colors',
+                                state.hasLilMonsta
+                                  ? 'bg-[#E02847]/20 border-[#E02847] text-[#F2EAD8]'
+                                  : 'bg-[#0E0D12] border-[#C8A253]/25 text-[#ABA293] hover:text-[#F2EAD8]',
+                              ].join(' ')}
                             >
-                              <Minus className="w-3.5 h-3.5" />
+                              {state.hasLilMonsta ? 'Active ✓' : 'Enable'}
                             </button>
-                            <span className="w-6 text-center text-sm font-semibold tabular-nums text-[#F2EAD8]">
-                              {count}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`Add ${ch.name}`}
-                              onClick={() =>
-                                dispatch({
-                                  type: 'SET_BAG_COUNT',
-                                  characterId: ch.id,
-                                  count: count + 1,
-                                })
-                              }
-                              className="w-8 h-8 rounded-lg bg-[#0E0D12] border border-[#C8A253]/25 flex items-center justify-center text-[#F2EAD8] hover:border-[#C8A253]"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          ) : (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={`Remove ${ch.name}`}
+                                disabled={count === 0}
+                                onClick={() =>
+                                  dispatch({
+                                    type: 'SET_BAG_COUNT',
+                                    characterId: ch.id,
+                                    count: count - 1,
+                                  })
+                                }
+                                className="w-8 h-8 rounded-lg bg-[#0E0D12] border border-[#C8A253]/25 flex items-center justify-center text-[#F2EAD8] disabled:opacity-30 hover:border-[#C8A253]"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-6 text-center text-sm font-semibold tabular-nums text-[#F2EAD8]">
+                                {count}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Add ${ch.name}`}
+                                onClick={() =>
+                                  dispatch({
+                                    type: 'SET_BAG_COUNT',
+                                    characterId: ch.id,
+                                    count: count + 1,
+                                  })
+                                }
+                                className="w-8 h-8 rounded-lg bg-[#0E0D12] border border-[#C8A253]/25 flex items-center justify-center text-[#F2EAD8] hover:border-[#C8A253]"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -653,22 +770,35 @@ export function BagSetupScreen() {
             )}
           </div>
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              disabled={bagTotal === 0}
-              onClick={() => dispatch({ type: 'JUMP_TO_GRIMOIRE' })}
-              className="px-4 py-3 rounded-xl border border-[#C8A253]/35 text-sm font-medium text-[#F2EAD8] disabled:opacity-40 hover:bg-[#181620] transition-colors duration-150"
-            >
-              Skip Draw → Grimoire
-            </button>
-            <button
-              type="button"
-              disabled={bagTotal === 0}
-              onClick={() => dispatch({ type: 'START_ROLE_DRAW' })}
-              className="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-[#C8A253] text-[#0E0D12] text-sm font-bold disabled:opacity-40 hover:bg-[#d8b464] transition-colors duration-150"
-            >
-              Start Pass-Around Role Draw
-            </button>
+            {hasTor ? (
+              <button
+                type="button"
+                disabled={bagTotal === 0}
+                onClick={() => dispatch({ type: 'JUMP_TO_GRIMOIRE' })}
+                className="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-[#2E9E6B] text-[#0E0D12] text-sm font-bold disabled:opacity-40 hover:bg-[#37b67c] transition-colors duration-150"
+              >
+                Assign Roles Blind &amp; Open Grimoire (Tor)
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={bagTotal === 0}
+                  onClick={() => dispatch({ type: 'JUMP_TO_GRIMOIRE' })}
+                  className="px-4 py-3 rounded-xl border border-[#C8A253]/35 text-sm font-medium text-[#F2EAD8] disabled:opacity-40 hover:bg-[#181620] transition-colors duration-150"
+                >
+                  Skip Draw → Grimoire
+                </button>
+                <button
+                  type="button"
+                  disabled={bagTotal === 0}
+                  onClick={() => dispatch({ type: 'START_ROLE_DRAW' })}
+                  className="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-[#C8A253] text-[#0E0D12] text-sm font-bold disabled:opacity-40 hover:bg-[#d8b464] transition-colors duration-150"
+                >
+                  Start Pass-Around Role Draw
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

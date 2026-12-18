@@ -49,6 +49,7 @@ export interface ScriptDefinition {
   characterIds: string[];
   fabledIds?: string[];
   loricIds?: string[];
+  bootleggerRules?: string[];
   customCharacters?: Character[];
   isBuiltIn?: boolean;
 }
@@ -98,6 +99,11 @@ export interface NominationRecord {
   voteCount: number;
   votesNeeded: number;
   isOnTheBlock: boolean;
+  demonVoted?: boolean;
+  minionNominated?: boolean;
+  isStorytellerTarget?: boolean;
+  resolvedByExecution?: boolean;
+  departedNominatorName?: string;
 }
 
 export type FlashCardPreset =
@@ -131,11 +137,15 @@ export type GamePhase =
 
 export interface GrimoireSnapshot {
   seats: Seat[];
+  seatNames: string[];
   dayPhase: 'night' | 'day';
   dayNumber: number;
   checkedNightIds: string[];
   nominations: NominationRecord[];
   executedTodayIndex: number | null;
+  executedDiedToday: boolean;
+  startingOutsiderCount: number;
+  dismissedPostDrawTypes: string[];
   demonBluffs: string[];
   activeFabledIds: string[];
   activeLoricIds: string[];
@@ -168,7 +178,10 @@ export interface GameState {
   checkedNightIds: string[];
   nominations: NominationRecord[];
   executedTodayIndex: number | null;
+  executedDiedToday: boolean;
+  startingOutsiderCount: number;
   postDrawDismissed: boolean;
+  dismissedPostDrawTypes: string[];
   undoStack: GrimoireSnapshot[];
 }
 

@@ -42,6 +42,31 @@ export function RoleDrawFlow() {
     );
   }
 
+  if (state.activeLoricIds.includes('tor') && state.phase === 'draw') {
+    return (
+      <div className="min-h-dvh grimoire-felt text-[#F2EAD8] flex flex-col items-center justify-center px-6 py-10 text-center">
+        <div className="w-full max-w-md space-y-6">
+          <div className="w-16 h-16 rounded-full mx-auto bg-[#16231D] border-2 border-[#2E9E6B]/70 flex items-center justify-center">
+            <Shield className="w-8 h-8 text-[#2E9E6B]" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-3xl font-bold text-[#F2EAD8]">
+              Tor Loric Active
+            </h1>
+            <p className="text-sm text-[#ABA293]">
+              Players must not draw or see their character or alignment until they die. Return device to the Storyteller to assign roles blind.
+            </p>
+          </div>
+          <HoldToUnlockButton
+            pin={state.gmPin}
+            onUnlock={() => dispatch({ type: 'JUMP_TO_GRIMOIRE' })}
+            label="Hold to Open Blind Grimoire"
+          />
+        </div>
+      </div>
+    );
+  }
+
   const total = state.drawDeck.length;
   const cursor = state.drawCursor;
   const currentToken = state.drawDeck[cursor];
@@ -62,51 +87,30 @@ export function RoleDrawFlow() {
           Player {cursor + 1} of {total}
         </span>
 
-        {!confirmAbort ? (
-          <button
-            type="button"
-            onClick={() => setConfirmAbort(true)}
-            className="text-xs text-[#ABA293]/70 hover:text-[#F2EAD8] transition-colors duration-150 inline-flex items-center gap-1"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Restart setup</span>
-          </button>
-        ) : state.gmPin.length === 4 ? (
-          <span className="text-xs text-[#C8A253]">PIN required</span>
-        ) : (
-          <div className="flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmAbort(false);
-                dispatch({ type: 'ABORT_DRAW' });
-              }}
-              className="px-2.5 py-1 rounded-lg bg-[#E02847] text-white font-semibold"
-            >
-              Confirm abort
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAbort(false)}
-              className="px-2 py-1 text-[#ABA293]"
-            >
-              Cancel
-            </button>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => setConfirmAbort(true)}
+          className="text-xs text-[#ABA293]/70 hover:text-[#F2EAD8] transition-colors duration-150 inline-flex items-center gap-1"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Restart setup</span>
+        </button>
       </header>
 
       <ModalSheet
-        open={confirmAbort && state.gmPin.length === 4}
+        open={confirmAbort}
         onClose={() => setConfirmAbort(false)}
         title="Storyteller Verification"
       >
         <div className="py-3 text-center space-y-4">
           <p className="text-sm text-[#ABA293]">
-            Enter the Storyteller PIN to abort the role draw and return to Bag Setup.
+            {state.gmPin.length === 4
+              ? 'Enter the Storyteller PIN to abort the role draw and return to Bag Setup.'
+              : 'Hold to verify you are the Storyteller before returning to the secret Bag Setup.'}
           </p>
           <HoldToUnlockButton
             pin={state.gmPin}
+            label="Hold to Abort Draw"
             onUnlock={() => {
               setConfirmAbort(false);
               dispatch({ type: 'ABORT_DRAW' });

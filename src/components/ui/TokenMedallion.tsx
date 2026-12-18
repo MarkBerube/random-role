@@ -36,8 +36,14 @@ export function TokenMedallion({
         ? '#4B8BF5'
         : baseColor;
 
-  const sigilPx = Math.max(22, Math.round(size * 0.42));
+  const sigilPx = Math.max(20, Math.round(size * 0.4));
   const compact = size < 66;
+  const showPerceived = Boolean(perceivedCharacter && size >= 48);
+  const showAlignmentPip =
+    alignmentOverride !== undefined &&
+    (team === 'traveller' ||
+      (alignmentOverride === 'evil' && (team === 'townsfolk' || team === 'outsider')) ||
+      (alignmentOverride === 'good' && (team === 'minion' || team === 'demon')));
 
   const Wrapper = onClick ? 'button' : 'div';
 
@@ -84,8 +90,13 @@ export function TokenMedallion({
       </span>
 
       {/* Perceived role sub-label (Drunk / Lunatic / Marionette) */}
-      {perceivedCharacter && !compact && (
-        <span className="px-1 text-[9px] leading-none text-[#C8A253] truncate max-w-[90%]">
+      {showPerceived && perceivedCharacter && (
+        <span
+          className={[
+            'px-1 leading-none text-[#C8A253] truncate max-w-[92%]',
+            compact ? 'text-[8px]' : 'text-[9px]',
+          ].join(' ')}
+        >
           ({perceivedCharacter.name})
         </span>
       )}
@@ -93,6 +104,21 @@ export function TokenMedallion({
       {subtitle && !perceivedCharacter && !compact && (
         <span className="px-1 text-[9px] leading-none text-[#ABA293] truncate max-w-[90%]">
           {subtitle}
+        </span>
+      )}
+
+      {/* Traveller & Flipped-Alignment Pip */}
+      {showAlignmentPip && (
+        <span
+          title={alignmentOverride === 'evil' ? 'Evil alignment' : 'Good alignment'}
+          className={[
+            'absolute -top-1 -right-1 w-4 h-4 rounded-full border text-[9px] font-bold flex items-center justify-center shadow',
+            alignmentOverride === 'evil'
+              ? 'bg-[#E02847] border-[#0E0D12] text-white'
+              : 'bg-[#4B8BF5] border-[#0E0D12] text-white',
+          ].join(' ')}
+        >
+          {alignmentOverride === 'evil' ? 'E' : 'G'}
         </span>
       )}
 

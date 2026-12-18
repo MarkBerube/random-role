@@ -38,9 +38,10 @@ describe('scriptIO', () => {
     );
     const exported = JSON.parse(exportScriptJson(script));
     expect(exported[0]).toEqual({ id: '_meta', name: 'Export Test' });
-    expect(exported[1]).toBe('pithag');
-    expect(exported[2]).toBe('alhadikhia');
-    expect(exported[3].id).toBe('mybrew');
+    // Exported in Standard Amy Order by team: Outsider -> Minion -> Demon
+    expect(exported[1].id).toBe('mybrew');
+    expect(exported[2]).toBe('pithag');
+    expect(exported[3]).toBe('alhadikhia');
   });
 
   it('rolls a balanced 25-character script (13T/4O/4M/4D) from selected editions', () => {

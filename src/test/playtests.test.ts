@@ -92,19 +92,24 @@ describe('Full-Game Blood on the Clocktower Playtests (All Editions & Expansions
     expect(state.dayPhase).toBe('day');
     expect(state.dayNumber).toBe(1);
 
+    const victimIdx = state.seats.findIndex(
+      (s) => s.characterId !== 'imp' && s.characterId !== 'baron'
+    );
+    const nominatorIdx = (victimIdx + 1) % state.seats.length;
+
     state = gameReducer(state, {
       type: 'LOG_NOMINATION',
-      nominatorIndex: 1,
-      nomineeIndex: 0,
-      voters: [1, 2, 3, 4, 5],
+      nominatorIndex: nominatorIdx,
+      nomineeIndex: victimIdx,
+      voters: [0, 1, 2, 3, 4],
     });
     expect(state.nominations[0].votesNeeded).toBe(5);
     expect(state.nominations[0].isOnTheBlock).toBe(true);
 
-    // Execute seat 0
-    state = gameReducer(state, { type: 'EXECUTE_SEAT', seatIndex: 0 });
-    expect(state.seats[0].isDead).toBe(true);
-    expect(state.seats[0].hasGhostVote).toBe(true);
+    // Execute victim seat
+    state = gameReducer(state, { type: 'EXECUTE_SEAT', seatIndex: victimIdx });
+    expect(state.seats[victimIdx].isDead).toBe(true);
+    expect(state.seats[victimIdx].hasGhostVote).toBe(true);
 
     // Advance to Night 2: Imp kills itself -> star-pass to Baron
     state = gameReducer(state, { type: 'ADVANCE_PHASE' });
@@ -123,15 +128,15 @@ describe('Full-Game Blood on the Clocktower Playtests (All Editions & Expansions
     expect(state.seats[baronIdx].characterId).toBe('imp');
     expect(state.seats[baronIdx].alignment).toBe('evil');
 
-    // Day 2: dead seat 0 uses ghost vote -> hasGhostVote becomes false
+    // Day 2: dead victim uses ghost vote -> hasGhostVote becomes false
     state = gameReducer(state, { type: 'ADVANCE_PHASE' });
     state = gameReducer(state, {
       type: 'LOG_NOMINATION',
-      nominatorIndex: 2,
-      nomineeIndex: 3,
-      voters: [0, 2, 3, 4],
+      nominatorIndex: baronIdx,
+      nomineeIndex: nominatorIdx,
+      voters: [victimIdx, baronIdx, nominatorIdx],
     });
-    expect(state.seats[0].hasGhostVote).toBe(false);
+    expect(state.seats[victimIdx].hasGhostVote).toBe(false);
   });
 
   it('Playtest 2: Bad Moon Rising 12p (Lunatic, Godfather, Pukka, Gossip, Professor night ordering)', () => {

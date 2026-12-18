@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Eye } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Info } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
 import { resolveCharacter } from '../../data/catalog';
 import { buildNightSteps } from '../../engine/nightOrder';
 import { useGame } from '../../state/GameContext';
+import { isSeatDroisoned } from '../../state/gameReducer';
 import { ModalSheet } from '../ui/ModalSheet';
 import { TEAM_COLORS } from '../icons/CharacterSigil';
 
@@ -40,33 +41,59 @@ export function NightOrderDrawer({
     fabledAndLoric,
     customChars,
     inPlayOnly,
-    { hasLilMonsta: state.hasLilMonsta }
+    {
+      hasLilMonsta: state.hasLilMonsta,
+      dayNumber: nightTab === 'first' ? 1 : state.dayNumber,
+      startingOutsiderCount: state.startingOutsiderCount,
+      nominations: state.nominations,
+      executedTodayIndex: state.executedTodayIndex,
+      executedDiedToday: state.executedDiedToday,
+    }
   );
 
   const launchStepCard = (stepId: string, title: string) => {
+    const magicianSeats = state.seats.filter(
+      (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
+    );
+
     if (stepId === 'minioninfo') {
       const demonSeats = state.seats.filter(
-        (s) => resolveCharacter(s.characterId, customChars)?.team === 'demon'
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+          s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
       );
+      const shownDemons = Array.from(new Set([...demonSeats, ...magicianSeats]));
       onLaunchFlashCard({
         preset: 'demon',
         headline: 'This is the Demon',
-        playerNames: demonSeats.map((s) => `#${s.index + 1} ${s.name}`),
+        playerNames: shownDemons.length
+          ? shownDemons.map((s) => `#${s.index + 1} ${s.name}`)
+          : ['No Demon in play'],
       });
       return;
     }
     if (stepId === 'demoninfo') {
+      const minionSeats = state.seats.filter(
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'minion' &&
+          s.characterId !== 'marionette'
+      );
+      const shownMinions = Array.from(new Set([...minionSeats, ...magicianSeats]));
       onLaunchFlashCard({
         preset: 'bluffs',
-        headline: 'These characters are not in play',
+        headline: 'Demon Info — Minions & Bluffs',
+        subtext:
+          shownMinions.length > 0
+            ? `Minions: ${shownMinions.map((s) => `#${s.index + 1} ${s.name}`).join(', ')}`
+            : 'No Minions in play',
         characterIds: state.demonBluffs,
       });
       return;
     }
     onLaunchFlashCard({
-      preset: 'selected_you',
-      headline: 'This character selected you',
-      subtext: title,
+      preset: 'make_choice',
+      headline: title,
+      subtext: 'Make your choice / Night action',
       characterIds: [stepId],
     });
   };
@@ -120,7 +147,8 @@ export function NightOrderDrawer({
 
         <ol className="space-y-2">
           {steps.map((step) => {
-            const checked = state.checkedNightIds.includes(step.id);
+            const checkKey = `${nightTab}:${step.id}`;
+            const checked = state.checkedNightIds.includes(checkKey);
             const accent = step.team ? TEAM_COLORS[step.team] : '#C8A253';
             return (
               <li
@@ -135,7 +163,7 @@ export function NightOrderDrawer({
                 <button
                   type="button"
                   aria-label={`Mark ${step.title} done`}
-                  onClick={() => dispatch({ type: 'TOGGLE_NIGHT_CHECK', stepId: step.id })}
+                  onClick={() => dispatch({ type: 'TOGGLE_NIGHT_CHECK', stepId: checkKey })}
                   className={[
                     'mt-0.5 w-6 h-6 rounded-md border flex items-center justify-center shrink-0 transition-colors duration-150',
                     checked
@@ -181,15 +209,26 @@ export function NightOrderDrawer({
 
                   {step.warnings.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      {step.warnings.map((w, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E02847] bg-[#2A1118] border border-[#E02847]/40 rounded px-2 py-0.5"
-                        >
-                          <AlertTriangle className="w-3 h-3" />
-                          <span>{w}</span>
-                        </span>
-                      ))}
+                      {step.warnings.map((w, idx) => {
+                        const isRefHint = w.startsWith('ST Ref');
+                        return (
+                          <span
+                            key={idx}
+                            className={
+                              isRefHint
+                                ? 'inline-flex items-center gap-1 text-[11px] font-medium text-[#C8A253] bg-[#221F2D] border border-[#C8A253]/40 rounded px-2 py-0.5'
+                                : 'inline-flex items-center gap-1 text-[11px] font-medium text-[#E02847] bg-[#2A1118] border border-[#E02847]/40 rounded px-2 py-0.5'
+                            }
+                          >
+                            {isRefHint ? (
+                              <Info className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{w}</span>
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

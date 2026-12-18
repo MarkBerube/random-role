@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { CURATED_SCRIPTS, resolveCharacter } from '../data/catalog';
-import { autoBuildBalancedBag, pickDemonBluffs } from '../engine/bagBuilder';
+import { CURATED_SCRIPTS, JINXES, resolveCharacter } from '../data/catalog';
+import { autoBuildBalancedBag, detectPostDrawPrompts, pickDemonBluffs } from '../engine/bagBuilder';
 import { buildNightSteps } from '../engine/nightOrder';
-import { createInitialState, gameReducer } from '../state/gameReducer';
+import { computeVoteWeight, createInitialState, gameReducer } from '../state/gameReducer';
 import { GameProvider, useGame } from '../state/GameContext';
 import { NominationsDrawer } from '../components/grimoire/NominationsDrawer';
 import { FlashCardOverlay } from '../components/grimoire/FlashCardOverlay';
@@ -280,5 +280,163 @@ describe('Official Blood on the Clocktower Wiki Rules', () => {
       </GameProvider>
     );
     expect(screen.getByText(/Organ Grinder in play/i)).toBeInTheDocument();
+  });
+
+  it('9. Lord of Typhon puts 0 Minions in the bag and prompts ST to convert (base Minions + 1) neighbors on Night 1', () => {
+    const lotPool = [
+      'washerwoman', 'librarian', 'investigator', 'chef', 'empath', 'monk', 'mayor', 'slayer',
+      'butler', 'recluse', 'poisoner', 'spy', 'scarletwoman', 'lordoftyphon',
+    ];
+    // 10 players: base Minions = 2 -> Lord of Typhon removes all Minions from bag and converts 3 neighbors Night 1
+    const result = autoBuildBalancedBag(lotPool, 10, [], [], { forceRoleIds: ['lordoftyphon'] });
+    expect(result.bag.reduce((s, e) => s + e.count, 0)).toBe(10);
+    expect(result.bag.filter((e) => resolveCharacter(e.characterId)?.team === 'minion')).toHaveLength(0);
+    expect(result.appliedNotes.some((n) => n.includes('0 Minions in bag') && n.includes('3 neighbors'))).toBe(true);
+
+    const seats = [
+      makeSeat(0, 'A', 'washerwoman'),
+      makeSeat(1, 'B', 'lordoftyphon'),
+      makeSeat(2, 'C', 'empath'),
+      makeSeat(3, 'D', 'chef'),
+      makeSeat(4, 'E', 'monk'),
+      makeSeat(5, 'F', 'mayor'),
+      makeSeat(6, 'G', 'slayer'),
+      makeSeat(7, 'H', 'librarian'),
+      makeSeat(8, 'I', 'investigator'),
+      makeSeat(9, 'J', 'butler'),
+    ];
+    const prompts = detectPostDrawPrompts(seats, false, true);
+    const lotPrompt = prompts.find((p) => p.type === 'lordoftyphon');
+    expect(lotPrompt).toBeDefined();
+    expect(lotPrompt?.warning).toContain('convert 3 players');
+  });
+
+  it('10. Voudon blocks living non-Voudon players from voting on executions, while Banshee keeps voting without spending ghost votes & stacks with Bureaucrat/Thief/God of Ug', () => {
+    const seats = [
+      makeSeat(0, 'LivingGood', 'washerwoman'),
+      makeSeat(1, 'VoudonSeat', 'voudon', { isTraveller: true }),
+      makeSeat(2, 'DeadSpent', 'empath', { isDead: true, hasGhostVote: false }),
+      makeSeat(3, 'BansheeSeat', 'banshee', {
+        isDead: true,
+        hasGhostVote: false,
+        reminders: [
+          { id: 'r1', label: 'Has Ability', sourceCharacterId: 'banshee' },
+          { id: 'r2', label: '3 Votes', sourceCharacterId: 'bureaucrat' },
+        ],
+      }),
+      makeSeat(4, 'Bur', 'bureaucrat', { isTraveller: true }),
+      makeSeat(5, 'UgHolder', 'chef', {
+        reminders: [
+          { id: 'r3', label: 'Ug Hat', sourceCharacterId: 'godofug' },
+          { id: 'r4', label: 'Negative Vote', sourceCharacterId: 'thief' },
+        ],
+      }),
+      makeSeat(6, 'Thf', 'thief', { isTraveller: true }),
+    ];
+
+    // Banshee (x2) * Bureaucrat (x3) = +6!
+    expect(computeVoteWeight(seats[3], seats, ['godofug'])).toBe(6);
+    // Ug Hat (x2) * Thief (-1) = -2!
+    expect(computeVoteWeight(seats[5], seats, ['godofug'])).toBe(-2);
+
+    // Dead Banshee voting without Voudon does NOT lose ghost vote and CAN still vote
+    const noVoudonState: GameState = {
+      ...createInitialState(),
+      phase: 'grimoire',
+      dayPhase: 'day',
+      dayNumber: 2,
+      activeScript: tb,
+      seats: [
+        makeSeat(0, 'Alice', 'washerwoman'),
+        makeSeat(1, 'Bob', 'imp'),
+        makeSeat(2, 'Ban', 'banshee', {
+          isDead: true,
+          hasGhostVote: true,
+          reminders: [{ id: 'rb', label: 'Has Ability', sourceCharacterId: 'banshee' }],
+        }),
+        makeSeat(3, 'DeadNormal', 'chef', { isDead: true, hasGhostVote: true }),
+      ],
+    };
+    const afterVote = gameReducer(noVoudonState, {
+      type: 'LOG_NOMINATION',
+      nominatorIndex: 2,
+      nomineeIndex: 1,
+      voters: [2, 3],
+    });
+    expect(afterVote.seats[2].hasGhostVote).toBe(true); // Banshee keeps voting freely
+    expect(afterVote.seats[3].hasGhostVote).toBe(false); // Normal dead spends ghost vote
+    expect(afterVote.nominations[0].voteCount).toBe(3); // Banshee (+2) + DeadNormal (+1)
+
+    // With Voudon alive, living non-Voudon button is disabled, while Voudon & DeadSpent are enabled
+    const voudonState: GameState = {
+      ...createInitialState(),
+      phase: 'grimoire',
+      dayPhase: 'day',
+      dayNumber: 2,
+      activeScript: tb,
+      seats,
+    };
+    render(
+      <GameProvider initialStateOverride={voudonState}>
+        <NominationsDrawer open onClose={() => {}} />
+      </GameProvider>
+    );
+    expect(screen.getByRole('button', { name: 'Vote: LivingGood' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Vote: VoudonSeat' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Vote: DeadSpent' })).not.toBeDisabled();
+  });
+
+  it('11. Riot, Xaan Night X, Wraith, and Summoner (Night 2 Pukka / Night 3) surface official Night Order rules', () => {
+    const seats = [
+      makeSeat(0, 'X', 'xaan'),
+      makeSeat(1, 'W', 'wraith'),
+      makeSeat(2, 'S', 'summoner'),
+      makeSeat(3, 'R', 'riot'),
+      makeSeat(4, 'O1', 'butler'),
+      makeSeat(5, 'O2', 'recluse'),
+      makeSeat(6, 'T1', 'empath'),
+    ];
+
+    // First Night includes Riot with Day 1 reminder
+    const n1 = buildNightSteps('first', ['xaan', 'wraith', 'summoner', 'riot', 'pukka', 'butler', 'recluse', 'empath'], seats, [], [], true, { dayNumber: 1 });
+    expect(n1.some((s) => s.id === 'riot')).toBe(true);
+
+    // Night 2 (2 Outsiders in play -> Xaan Night 2 poisons all Townsfolk! + Pukka jinx on Summoner!)
+    const n2 = buildNightSteps('other', ['xaan', 'wraith', 'summoner', 'riot', 'pukka', 'butler', 'recluse', 'empath'], seats, [], [], true, { dayNumber: 2 });
+    const empathN2 = n2.find((s) => s.id === 'empath')!;
+    expect(empathN2.warnings.some((w) => w.includes('Xaan Night 2'))).toBe(true);
+    const summonerN2 = n2.find((s) => s.id === 'summoner')!;
+    expect(summonerN2.warnings.some((w) => w.includes('Pukka'))).toBe(true);
+    expect(summonerN2.warnings.some((w) => w.includes('Wraith is alive'))).toBe(true);
+
+    // Night 3: Riot converts Minions and Summoner creates Demon
+    const n3 = buildNightSteps('other', ['xaan', 'wraith', 'summoner', 'riot', 'butler', 'recluse', 'empath'], seats, [], [], true, { dayNumber: 3 });
+    expect(n3.find((s) => s.id === 'riot')?.warnings.some((w) => w.includes('Night 3'))).toBe(true);
+    expect(n3.find((s) => s.id === 'summoner')?.warnings.some((w) => w.includes('Night 3'))).toBe(true);
+  });
+
+  it('12. Official Wiki reminder tokens, Loric abilities, and Djinn Jinxes are accurately cataloged', () => {
+    expect(resolveCharacter('balloonist')?.reminders).toEqual(['Know']);
+    expect(resolveCharacter('noble')?.reminders).toEqual(['Know', 'Know', 'Know']);
+    expect(resolveCharacter('bountyhunter')?.reminders).toEqual(['Know']);
+    expect(resolveCharacter('acrobat')?.reminders).toEqual(['Dead']);
+    expect(resolveCharacter('golem')?.reminders).toEqual(['May Not Nominate']);
+    expect(resolveCharacter('riot')?.reminders).toEqual(['Day 1', 'Day 2', 'Day 3']);
+    expect(resolveCharacter('stormcatcher')?.reminders).toEqual(['Stormcaught']);
+    expect(resolveCharacter('knaves')?.ability).toMatch(/2 Storytellers/i);
+    expect(resolveCharacter('ventriloquist')?.ability).toMatch(/fresh character/i);
+    expect(resolveCharacter('godofug')?.ability).toMatch(/Ug hat/i);
+
+    const hasJinx = (a: string, b: string) =>
+      JINXES.some((j) => (j.id1 === a && j.id2 === b) || (j.id1 === b && j.id2 === a));
+    expect(hasJinx('boffin', 'cultleader')).toBe(true);
+    expect(hasJinx('alchemist', 'wraith')).toBe(true);
+    expect(hasJinx('alhadikhia', 'princess')).toBe(true);
+    expect(hasJinx('leviathan', 'banshee')).toBe(true);
+    expect(hasJinx('organgrinder', 'flowergirl')).toBe(true);
+    expect(hasJinx('lilmonsta', 'psychopath')).toBe(true);
+    expect(
+      JINXES.find((j) => j.id1 === 'vizier' && j.id2 === 'alsaahir')?.rule
+    ).toMatch(/doesn't declare the Vizier/i);
   });
 });

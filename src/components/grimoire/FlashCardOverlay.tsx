@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { X, Eye } from 'lucide-react';
 import type { FlashCardPayload, FlashCardPreset } from '../../types/botc';
-import { resolveCharacter } from '../../data/catalog';
+import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
+import { isSeatDroisoned } from '../../state/gameReducer';
 import { CharacterSigil, TEAM_COLORS } from '../icons/CharacterSigil';
 import { ModalSheet } from '../ui/ModalSheet';
 
@@ -26,34 +27,83 @@ const PRESETS: { id: FlashCardPreset; label: string; headline: string }[] = [
   { id: 'custom', label: 'Custom text card', headline: '' },
 ];
 
+const NON_PICKER_PRESETS = new Set<FlashCardPreset>(['use_ability', 'did_nominate', 'did_vote']);
+
 export function FlashCardOverlay({ open, initialPayload, onClose }: FlashCardOverlayProps) {
   const { state } = useGame();
   const [showing, setShowing] = useState<FlashCardPayload | null>(initialPayload ?? null);
   const [preset, setPreset] = useState<FlashCardPreset>('bluffs');
   const [customText, setCustomText] = useState('');
   const [pickedCharIds, setPickedCharIds] = useState<string[]>([]);
-  const [pickedPlayers, setPickedPlayers] = useState<string[]>([]);
+  const [pickedSeatIndices, setPickedSeatIndices] = useState<number[]>([]);
 
   useEffect(() => {
     if (open) {
       setShowing(initialPayload ?? null);
+    } else {
+      // Clear draft selections on close so stale data never bleeds into a later card
+      setCustomText('');
+      setPickedCharIds([]);
+      setPickedSeatIndices([]);
     }
   }, [open, initialPayload]);
+
+  // Dismiss full-screen silent display on Escape
+  useEffect(() => {
+    if (!open || !showing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (initialPayload) onClose();
+        else setShowing(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, showing, initialPayload, onClose]);
 
   if (!open) return null;
 
   const customChars = state.activeScript?.customCharacters ?? [];
-  const scriptChars = (state.activeScript?.characterIds ?? [])
-    .map((id) => resolveCharacter(id, customChars))
-    .filter((c) => Boolean(c));
+  const scriptChars = sortCharactersSAO(
+    (state.activeScript?.characterIds ?? [])
+      .map((id) => resolveCharacter(id, customChars))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+  );
 
-  const minions = state.seats
-    .filter((s) => resolveCharacter(s.characterId, customChars)?.team === 'minion')
-    .map((s) => `#${s.index + 1} ${s.name}`);
+  // Account for alive sober Magician, exclude Marionette from Minions, include Lil' Monsta babysitter in Demons
+  const magicianSeats = state.seats.filter(
+    (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
+  );
+  const minionSeats = Array.from(
+    new Set([
+      ...state.seats.filter(
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'minion' &&
+          s.characterId !== 'marionette'
+      ),
+      ...magicianSeats,
+    ])
+  );
+  const demonSeats = Array.from(
+    new Set([
+      ...state.seats.filter(
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+          s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
+      ),
+      ...magicianSeats,
+    ])
+  );
 
-  const demons = state.seats
-    .filter((s) => resolveCharacter(s.characterId, customChars)?.team === 'demon')
-    .map((s) => `#${s.index + 1} ${s.name}`);
+  const minions = minionSeats.map((s) => `#${s.index + 1} ${s.name}`);
+  const demons = demonSeats.map((s) => `#${s.index + 1} ${s.name}`);
+
+  const selectPreset = (next: FlashCardPreset) => {
+    setPreset(next);
+    setCustomText('');
+    setPickedCharIds([]);
+    setPickedSeatIndices([]);
+  };
 
   // Full-screen Silent Night Display Mode
   if (showing) {
@@ -134,28 +184,48 @@ export function FlashCardOverlay({ open, initialPayload, onClose }: FlashCardOve
     );
   }
 
+  const resolvedPickedPlayers = pickedSeatIndices
+    .map((idx) => state.seats[idx])
+    .filter((s): s is NonNullable<typeof s> => Boolean(s))
+    .map((s) => `#${s.index + 1} ${s.name}`);
+
   const handleLaunchPreset = () => {
     if (preset === 'minions') {
+      const shownPlayers = resolvedPickedPlayers.length > 0 ? resolvedPickedPlayers : minions;
       setShowing({
         preset,
         headline: 'These are your Minions',
-        playerNames: minions.length ? minions : ['No Minions in play'],
+        playerNames: shownPlayers.length ? shownPlayers : ['No Minions in play'],
       });
       return;
     }
     if (preset === 'demon') {
+      const shownPlayers = resolvedPickedPlayers.length > 0 ? resolvedPickedPlayers : demons;
       setShowing({
         preset,
         headline: 'This is the Demon',
-        playerNames: demons.length ? demons : ['No Demon in play'],
+        playerNames: shownPlayers.length ? shownPlayers : ['No Demon in play'],
       });
       return;
     }
     if (preset === 'bluffs') {
+      const shownBluffs = pickedCharIds.length > 0 ? pickedCharIds : state.demonBluffs;
       setShowing({
         preset,
         headline: 'These characters are not in play',
-        characterIds: state.demonBluffs,
+        subtext:
+          shownBluffs.length === 0
+            ? 'No bluffs assigned (e.g. 5–6 player game without Toymaker)'
+            : undefined,
+        characterIds: shownBluffs,
+      });
+      return;
+    }
+    if (NON_PICKER_PRESETS.has(preset)) {
+      const found = PRESETS.find((p) => p.id === preset);
+      setShowing({
+        preset,
+        headline: found?.headline ?? '',
       });
       return;
     }
@@ -165,7 +235,7 @@ export function FlashCardOverlay({ open, initialPayload, onClose }: FlashCardOve
       headline: preset === 'custom' ? customText.trim() || 'Notice' : found?.headline ?? '',
       subtext: preset !== 'custom' && customText.trim() ? customText.trim() : undefined,
       characterIds: pickedCharIds,
-      playerNames: pickedPlayers,
+      playerNames: resolvedPickedPlayers,
     });
   };
 
@@ -175,11 +245,35 @@ export function FlashCardOverlay({ open, initialPayload, onClose }: FlashCardOve
     );
   };
 
-  const togglePlayer = (label: string) => {
-    setPickedPlayers((prev) =>
-      prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label]
+  const toggleSeatIndex = (idx: number) => {
+    setPickedSeatIndices((prev) =>
+      prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
     );
   };
+
+  const showCharPicker =
+    preset === 'custom' ||
+    preset === 'selected_you' ||
+    preset === 'you_are' ||
+    preset === 'this_player_is' ||
+    preset === 'make_choice' ||
+    preset === 'bluffs';
+
+  const showPlayerPicker =
+    preset === 'custom' ||
+    preset === 'selected_you' ||
+    preset === 'you_are' ||
+    preset === 'this_player_is' ||
+    preset === 'make_choice' ||
+    preset === 'minions' ||
+    preset === 'demon';
+
+  const showTextInput =
+    preset === 'custom' ||
+    preset === 'selected_you' ||
+    preset === 'you_are' ||
+    preset === 'this_player_is' ||
+    preset === 'make_choice';
 
   return (
     <ModalSheet open={open} onClose={onClose} title="Storyteller Night Flash Cards">
@@ -189,7 +283,7 @@ export function FlashCardOverlay({ open, initialPayload, onClose }: FlashCardOve
             <button
               key={p.id}
               type="button"
-              onClick={() => setPreset(p.id)}
+              onClick={() => selectPreset(p.id)}
               className={[
                 'text-left px-3.5 py-2.5 rounded-xl border text-sm transition-colors duration-150',
                 preset === p.id
@@ -202,75 +296,82 @@ export function FlashCardOverlay({ open, initialPayload, onClose }: FlashCardOve
           ))}
         </div>
 
-        {(preset === 'custom' ||
-          preset === 'selected_you' ||
-          preset === 'you_are' ||
-          preset === 'this_player_is' ||
-          preset === 'make_choice') && (
+        {(showTextInput || showCharPicker || showPlayerPicker) && (
           <div className="space-y-3 pt-2 border-t border-[#C8A253]/15">
-            <input
-              type="text"
-              value={customText}
-              onChange={(e) => setCustomText(e.target.value)}
-              placeholder={
-                preset === 'custom'
-                  ? 'Enter message to show player silently...'
-                  : 'Optional note or number...'
-              }
-              className="w-full rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 px-3.5 py-2.5 text-sm text-[#F2EAD8]"
-            />
+            {showTextInput && (
+              <input
+                type="text"
+                value={customText}
+                onChange={(e) => setCustomText(e.target.value)}
+                placeholder={
+                  preset === 'custom'
+                    ? 'Enter message to show player silently...'
+                    : 'Optional note or number...'
+                }
+                className="w-full rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 px-3.5 py-2.5 text-sm text-[#F2EAD8]"
+              />
+            )}
 
-            <div>
-              <div className="text-xs text-[#ABA293] mb-1.5">
-                Include character tokens (up to 3):
+            {showCharPicker && (
+              <div>
+                <div className="text-xs text-[#ABA293] mb-1.5">
+                  {preset === 'bluffs'
+                    ? 'Optional custom bluffs override (leave empty to use Demon Bluffs — useful for Lunatic fake bluffs):'
+                    : 'Include character tokens (up to 3):'}
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                  {scriptChars.map((ch) => {
+                    const active = pickedCharIds.includes(ch.id);
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => toggleChar(ch.id)}
+                        className={[
+                          'px-2.5 py-1 rounded-lg text-xs border',
+                          active
+                            ? 'bg-[#C8A253]/25 border-[#C8A253] text-[#F2EAD8] font-semibold'
+                            : 'bg-[#0E0D12] border-[#C8A253]/20 text-[#ABA293]',
+                        ].join(' ')}
+                      >
+                        {ch.name}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-                {scriptChars.map((ch) => {
-                  if (!ch) return null;
-                  const active = pickedCharIds.includes(ch.id);
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => toggleChar(ch.id)}
-                      className={[
-                        'px-2.5 py-1 rounded-lg text-xs border',
-                        active
-                          ? 'bg-[#C8A253]/25 border-[#C8A253] text-[#F2EAD8] font-semibold'
-                          : 'bg-[#0E0D12] border-[#C8A253]/20 text-[#ABA293]',
-                      ].join(' ')}
-                    >
-                      {ch.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            )}
 
-            <div>
-              <div className="text-xs text-[#ABA293] mb-1.5">Include player name(s):</div>
-              <div className="flex flex-wrap gap-1.5">
-                {state.seats.map((s) => {
-                  const lbl = `#${s.index + 1} ${s.name}`;
-                  const active = pickedPlayers.includes(lbl);
-                  return (
-                    <button
-                      key={s.index}
-                      type="button"
-                      onClick={() => togglePlayer(lbl)}
-                      className={[
-                        'px-2.5 py-1 rounded-lg text-xs border',
-                        active
-                          ? 'bg-[#4B8BF5]/25 border-[#4B8BF5] text-[#F2EAD8] font-semibold'
-                          : 'bg-[#0E0D12] border-[#C8A253]/20 text-[#ABA293]',
-                      ].join(' ')}
-                    >
-                      {lbl}
-                    </button>
-                  );
-                })}
+            {showPlayerPicker && (
+              <div>
+                <div className="text-xs text-[#ABA293] mb-1.5">
+                  {preset === 'minions' || preset === 'demon'
+                    ? `Optional player override (default: ${(preset === 'minions' ? minions : demons).join(', ') || 'None'} — override for Lunatic fake info):`
+                    : 'Include player name(s):'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {state.seats.map((s) => {
+                    const lbl = `#${s.index + 1} ${s.name}`;
+                    const active = pickedSeatIndices.includes(s.index);
+                    return (
+                      <button
+                        key={s.index}
+                        type="button"
+                        onClick={() => toggleSeatIndex(s.index)}
+                        className={[
+                          'px-2.5 py-1 rounded-lg text-xs border',
+                          active
+                            ? 'bg-[#4B8BF5]/25 border-[#4B8BF5] text-[#F2EAD8] font-semibold'
+                            : 'bg-[#0E0D12] border-[#C8A253]/20 text-[#ABA293]',
+                        ].join(' ')}
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
