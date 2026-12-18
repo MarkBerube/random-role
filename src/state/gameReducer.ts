@@ -164,6 +164,8 @@ export type GameAction =
   | { type: 'LOG_NOMINATION'; nominatorIndex: number; nomineeIndex: number; voters: number[] }
   | { type: 'CLEAR_NOMINATIONS' }
   | { type: 'EXECUTE_SEAT'; seatIndex: number }
+  | { type: 'EXILE_TRAVELLER'; seatIndex: number }
+  | { type: 'RESTORE_ALL_GHOST_VOTES' }
   | { type: 'UNDO' }
   | { type: 'NEW_GAME'; keepScript: boolean; keepNames: boolean }
   | { type: 'IMPORT_SESSION'; session: GameState };
@@ -179,7 +181,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const auto = autoBuildBalancedBag(
         action.script.characterIds,
         state.playerCount,
-        action.script.fabledIds ?? [],
+        [...(action.script.fabledIds ?? []), ...(action.script.loricIds ?? [])],
         action.script.customCharacters ?? []
       );
       return {
@@ -260,7 +262,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const auto = autoBuildBalancedBag(
         state.activeScript.characterIds,
         state.playerCount,
-        state.activeFabledIds,
+        [...state.activeFabledIds, ...state.activeLoricIds],
         customChars,
         { forceRoleIds: action.forceRoleIds }
       );
@@ -286,7 +288,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (action.characterId === 'drunk' && count === 0) delete nextSubs.drunkPerceivedId;
       if (action.characterId === 'lunatic' && count === 0) delete nextSubs.lunaticPerceivedId;
       const nextBluffs =
-        count > 0
+        count > 0 && !state.activeLoricIds.includes('pope')
           ? state.demonBluffs.filter((id) => id !== action.characterId)
           : state.demonBluffs;
       return { ...state, bag: nextBag, substitutions: nextSubs, demonBluffs: nextBluffs };
@@ -770,6 +772,28 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...state,
         seats,
         executedTodayIndex: action.seatIndex,
+        undoStack,
+      };
+    }
+
+    case 'EXILE_TRAVELLER': {
+      const undoStack = pushUndo(state);
+      const seats = state.seats.map((s) =>
+        s.index === action.seatIndex ? { ...s, isDead: true } : s
+      );
+      return {
+        ...state,
+        seats,
+        undoStack,
+      };
+    }
+
+    case 'RESTORE_ALL_GHOST_VOTES': {
+      const undoStack = pushUndo(state);
+      const seats = state.seats.map((s) => (s.isDead ? { ...s, hasGhostVote: true } : s));
+      return {
+        ...state,
+        seats,
         undoStack,
       };
     }

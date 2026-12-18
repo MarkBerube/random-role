@@ -20,6 +20,9 @@ const PRESETS: { id: FlashCardPreset; label: string; headline: string }[] = [
   { id: 'you_are', label: 'You are...', headline: 'You are' },
   { id: 'this_player_is', label: 'This player is...', headline: 'This player is' },
   { id: 'make_choice', label: 'Make your choice', headline: 'Make your choice' },
+  { id: 'use_ability', label: 'Use your ability?', headline: 'Use your ability?' },
+  { id: 'did_nominate', label: 'Did you nominate today?', headline: 'Did you nominate today?' },
+  { id: 'did_vote', label: 'Did you vote today?', headline: 'Did you vote today?' },
   { id: 'custom', label: 'Custom text card', headline: '' },
 ];
 

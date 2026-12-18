@@ -101,6 +101,8 @@ export function TownSquareRing({
   const layout = computeRingLayout(state.seats.length, dims.width, dims.height);
 
   const aliveCount = state.seats.filter((s) => !s.isDead).length;
+  const aliveNonTravellers = state.seats.filter((s) => !s.isDead && !s.isTraveller).length;
+  const hasTravellers = state.seats.some((s) => s.isTraveller);
   const hasAliveVoudon = state.seats.some((s) => s.characterId === 'voudon' && !s.isDead);
   const votesToExecute = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
   const evilCount = state.seats.filter((s) => s.alignment === 'evil').length;
@@ -285,6 +287,16 @@ export function TownSquareRing({
               <span className="text-[#4B8BF5]">{goodCount} Good</span> ·{' '}
               <span className="text-[#D94848]">{evilCount} Evil</span>
             </div>
+            {state.seats.length >= 5 && aliveNonTravellers <= 2 && (
+              <div className="text-[11px] font-semibold text-[#E02847]">
+                {aliveNonTravellers} non-Travellers alive (Evil wins if Demon lives)
+              </div>
+            )}
+            {state.seats.length >= 5 && aliveNonTravellers === 3 && (
+              <div className="text-[11px] font-semibold text-[#C8A253]">
+                Final Day (3 non-Travellers alive{hasTravellers ? ', Travellers excluded' : ''})
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">

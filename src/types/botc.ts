@@ -108,6 +108,9 @@ export type FlashCardPreset =
   | 'you_are'
   | 'this_player_is'
   | 'make_choice'
+  | 'did_nominate'
+  | 'did_vote'
+  | 'use_ability'
   | 'custom';
 
 export interface FlashCardPayload {

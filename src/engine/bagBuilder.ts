@@ -49,13 +49,14 @@ export function pickDemonBluffs(
   bag: BagEntry[],
   substitutions: SubstitutionConfig = {},
   customChars: Character[] = [],
-  count = 3
+  count = 3,
+  allowDuplicates = false
 ): string[] {
   const inPlay = new Set(bag.filter((b) => b.count > 0).map((b) => b.characterId));
   if (substitutions.drunkPerceivedId) inPlay.add(substitutions.drunkPerceivedId);
 
   const candidates = scriptCharacterIds.filter((id) => {
-    if (inPlay.has(id)) return false;
+    if (!allowDuplicates && inPlay.has(id)) return false;
     // Per BotC rules, Drunk is never shown as a Demon bluff (players never draw the Drunk token)
     if (id === 'drunk' || id === 'atheist') return false;
     const ch = resolveCharacter(id, customChars);
@@ -283,6 +284,14 @@ export function autoBuildBalancedBag(
     chosenOutsiders.push(id);
   }
 
+  // Pope Loric: seed at least 1 duplicate good character in the bag
+  const hasPope = fabledIds.includes('pope');
+  if (hasPope && chosenTownsfolk.length >= 2) {
+    const dupSource = chosenTownsfolk[0];
+    chosenTownsfolk[chosenTownsfolk.length - 1] = dupSource;
+    appliedNotes.push('Pope: duplicate good character in play (bluffs may also duplicate).');
+  }
+
   const bag: BagEntry[] = [];
   const addId = (id: string) => {
     const existing = bag.find((e) => e.characterId === id);
@@ -317,7 +326,7 @@ export function autoBuildBalancedBag(
   const bluffs =
     isTeensyville(clampedCount) && !fabledIds.includes('toymaker')
       ? []
-      : pickDemonBluffs(uniqueScript, bag, substitutions, customChars);
+      : pickDemonBluffs(uniqueScript, bag, substitutions, customChars, 3, hasPope);
 
   return {
     bag,

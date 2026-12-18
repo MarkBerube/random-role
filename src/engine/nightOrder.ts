@@ -52,6 +52,7 @@ export function buildNightSteps(
     !fabledIds.includes('toymaker');
 
   const hasAtheist = seats.some((s) => s.characterId === 'atheist');
+  const hasTor = fabledIds.includes('tor');
   const hasEvilInPlay = seats.some((s) => s.alignment === 'evil');
   const hasSummoner = seats.some((s) => s.characterId === 'summoner');
   const hasDemonInPlay = seats.some(
@@ -79,20 +80,44 @@ export function buildNightSteps(
     if (s.perceivedCharacterId) scriptSet.add(s.perceivedCharacterId);
   }
 
+  const DUSK_EXPIRING_LABELS = [
+    'poison',
+    'drunk',
+    'safe',
+    'protected',
+    'cursed',
+    'survives execution',
+    '3 votes',
+    'negative vote',
+  ];
+
   const steps: NightStep[] = [];
 
   for (const id of order) {
     if (id in META_STEPS) {
       if (id === 'minioninfo') {
-        if (suppressTeensyInfo || (hasAtheist && !hasEvilInPlay)) continue;
+        if (suppressTeensyInfo || hasTor || (hasAtheist && !hasEvilInPlay)) continue;
       }
       if (id === 'demoninfo') {
-        if (suppressTeensyInfo || (hasAtheist && !hasEvilInPlay)) continue;
+        if (suppressTeensyInfo || hasTor || (hasAtheist && !hasEvilInPlay)) continue;
         if (hasSummoner && !hasDemonInPlay) continue;
       }
 
       const meta = META_STEPS[id];
       const warnings: string[] = [];
+      if (id === 'dusk' && nightType === 'other') {
+        for (const s of seats) {
+          for (const rem of s.reminders) {
+            const lower = rem.label.toLowerCase();
+            if (
+              lower !== 'is the drunk' &&
+              DUSK_EXPIRING_LABELS.some((k) => lower.includes(k))
+            ) {
+              warnings.push(`Check dusk reminder: ${s.name} (${rem.label})`);
+            }
+          }
+        }
+      }
       if ((id === 'minioninfo' || id === 'demoninfo') && poppyGrowerAlive) {
         warnings.push('Poppy Grower is alive: Evil players do not learn each other.');
       }

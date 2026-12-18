@@ -268,6 +268,15 @@ export function BagSetupScreen() {
             </div>
           )}
 
+          {state.activeLoricIds.includes('tor') && (
+            <div className="rounded-xl bg-[#16231D] border border-[#2E9E6B]/45 px-4 py-2.5 text-sm text-[#F2EAD8] flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-[#2E9E6B] shrink-0 mt-0.5" />
+              <span>
+                <strong>Tor Loric active:</strong> Players do not draw tokens or learn their role until death. Use <strong>Skip Draw → Grimoire</strong> to deal secretly.
+              </span>
+            </div>
+          )}
+
           {setupAdjustments.length > 0 && (
             <div className="rounded-xl bg-[#1E1718] border border-[#D94848]/35 px-4 py-3 space-y-1">
               <div className="text-xs font-semibold text-[#C8A253] flex items-center gap-1.5">
