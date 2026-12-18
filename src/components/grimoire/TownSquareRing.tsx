@@ -101,7 +101,8 @@ export function TownSquareRing({
   const layout = computeRingLayout(state.seats.length, dims.width, dims.height);
 
   const aliveCount = state.seats.filter((s) => !s.isDead).length;
-  const votesToExecute = Math.ceil(aliveCount / 2);
+  const hasAliveVoudon = state.seats.some((s) => s.characterId === 'voudon' && !s.isDead);
+  const votesToExecute = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
   const evilCount = state.seats.filter((s) => s.alignment === 'evil').length;
   const goodCount = state.seats.length - evilCount;
 

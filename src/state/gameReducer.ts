@@ -701,7 +701,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'LOG_NOMINATION': {
       const undoStack = pushUndo(state);
       const aliveCount = state.seats.filter((s) => !s.isDead).length;
-      const votesNeeded = Math.ceil(aliveCount / 2);
+      const hasAliveVoudon = state.seats.some((s) => s.characterId === 'voudon' && !s.isDead);
+      const votesNeeded = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
       const voteCount = action.voters.length;
 
       const todayNoms = state.nominations.filter((n) => n.day === state.dayNumber);
@@ -736,10 +737,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         isOnTheBlock,
       };
 
-      // Mark spent ghost votes for dead voters
-      const seats = state.seats.map((s) =>
-        s.isDead && action.voters.includes(s.index) ? { ...s, hasGhostVote: false } : s
-      );
+      // Mark spent ghost votes for dead voters (unless Voudon is alive: dead don't spend vote tokens)
+      const seats = hasAliveVoudon
+        ? state.seats
+        : state.seats.map((s) =>
+            s.isDead && action.voters.includes(s.index) ? { ...s, hasGhostVote: false } : s
+          );
 
       return {
         ...state,

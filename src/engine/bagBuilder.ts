@@ -123,7 +123,10 @@ export function autoBuildBalancedBag(
     const legionCount = Math.max(Math.ceil(clampedCount * 0.6), Math.floor(clampedCount / 2) + 1);
     const goodCount = clampedCount - legionCount;
     const bag: BagEntry[] = [{ characterId: 'legion', count: legionCount }];
-    const goodPool = secureShuffle([...poolByTeam.townsfolk, ...poolByTeam.outsider]);
+    const goodPool = secureShuffle([
+      ...poolByTeam.townsfolk.filter((id) => id !== 'atheist'),
+      ...poolByTeam.outsider,
+    ]);
     for (const id of goodPool.slice(0, goodCount)) {
       bag.push({ characterId: id, count: 1 });
     }
@@ -336,7 +339,7 @@ function autoSubstitutions(
   if (inBag.has('drunk')) {
     const unusedTownsfolk = secureShuffle(
       scriptCharacterIds.filter((id) => {
-        if (inBag.has(id)) return false;
+        if (inBag.has(id) || id === 'atheist') return false;
         return resolveCharacter(id, customChars)?.team === 'townsfolk';
       })
     );
@@ -385,7 +388,13 @@ export function buildDrawDeck(
           scriptCharacterIds.filter((id) => {
             if (usedIds.has(id)) return false;
             const c = resolveCharacter(id, customChars);
-            return c && (c.team === 'townsfolk' || c.team === 'outsider') && id !== 'drunk' && id !== 'lunatic';
+            return (
+              c &&
+              (c.team === 'townsfolk' || c.team === 'outsider') &&
+              id !== 'drunk' &&
+              id !== 'lunatic' &&
+              id !== 'atheist'
+            );
           })
         )[0];
         const fallbackGood = extraGood ?? 'washerwoman';

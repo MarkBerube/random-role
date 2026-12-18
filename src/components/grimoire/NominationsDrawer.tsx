@@ -22,7 +22,8 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
   }, [state.seats.length, nominatorIndex, nomineeIndex]);
 
   const aliveCount = state.seats.filter((s) => !s.isDead).length;
-  const votesNeeded = Math.ceil(aliveCount / 2);
+  const hasAliveVoudon = state.seats.some((s) => s.characterId === 'voudon' && !s.isDead);
+  const votesNeeded = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
 
   const todayNoms = state.nominations.filter((n) => n.day === state.dayNumber);
   const onTheBlock = todayNoms.find((n) => n.isOnTheBlock);
@@ -158,7 +159,7 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
             <div className="flex flex-wrap gap-1.5">
               {state.seats.map((s) => {
                 const voted = voters.includes(s.index);
-                const cannotVote = s.isDead && !s.hasGhostVote;
+                const cannotVote = hasAliveVoudon ? false : s.isDead && !s.hasGhostVote;
                 return (
                   <button
                     key={s.index}

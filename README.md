@@ -59,7 +59,7 @@ npm install
 # Start local dev server
 npm run dev
 
-# Run full Vitest test suite (52 tests across 15 files, including full-game expansion playtests)
+# Run full Vitest test suite (57 tests across 16 files, including E2E UI & 200+ game expansion playtests)
 npm test
 
 # Type-check with TypeScript strict mode
