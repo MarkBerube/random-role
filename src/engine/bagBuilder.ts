@@ -41,6 +41,7 @@ export interface AutoBagResult {
   bluffs: string[];
   substitutions: SubstitutionConfig;
   appliedNotes: string[];
+  hasLilMonsta: boolean;
 }
 
 export function pickDemonBluffs(
@@ -55,6 +56,8 @@ export function pickDemonBluffs(
 
   const candidates = scriptCharacterIds.filter((id) => {
     if (inPlay.has(id)) return false;
+    // Per BotC rules, Drunk is never shown as a Demon bluff (players never draw the Drunk token)
+    if (id === 'drunk' || id === 'atheist') return false;
     const ch = resolveCharacter(id, customChars);
     return ch && (ch.team === 'townsfolk' || ch.team === 'outsider');
   });
@@ -102,11 +105,7 @@ export function autoBuildBalancedBag(
     for (const id of towns) bag.push({ characterId: id, count: 1 });
     appliedNotes.push('Atheist: 0 Evil characters in bag.');
     const substitutions = autoSubstitutions(bag, uniqueScript, customChars);
-    const bluffs =
-      isTeensyville(clampedCount) && !fabledIds.includes('toymaker')
-        ? []
-        : pickDemonBluffs(uniqueScript, bag, substitutions, customChars);
-    return { bag, bluffs, substitutions, appliedNotes };
+    return { bag, bluffs: [], substitutions, appliedNotes, hasLilMonsta: false };
   }
 
   // Choose Demon(s)
@@ -134,7 +133,7 @@ export function autoBuildBalancedBag(
       isTeensyville(clampedCount) && !fabledIds.includes('toymaker')
         ? []
         : pickDemonBluffs(uniqueScript, bag, substitutions, customChars);
-    return { bag, bluffs, substitutions, appliedNotes };
+    return { bag, bluffs, substitutions, appliedNotes, hasLilMonsta: false };
   }
 
   // Determine target counts with radical/standard modifiers
@@ -222,14 +221,33 @@ export function autoBuildBalancedBag(
     clampedCount - targetDemons - chosenMinions.length - targetOutsiders
   );
 
-  const forcedTownsfolk = Array.from(forced).filter((id) => poolByTeam.townsfolk.includes(id));
+  // Exclude Atheist from normal random Townsfolk selection when Evil is in the bag
+  const eligibleTownsfolkPool = poolByTeam.townsfolk.filter((id) => id !== 'atheist');
+
+  const forcedTownsfolk = Array.from(forced).filter((id) => eligibleTownsfolkPool.includes(id));
   const chosenTownsfolk: string[] = [];
   for (const id of forcedTownsfolk) {
     if (chosenTownsfolk.length < targetTownsfolk) chosenTownsfolk.push(id);
   }
-  for (const id of secureShuffle(poolByTeam.townsfolk.filter((x) => !chosenTownsfolk.includes(x)))) {
+  for (const id of secureShuffle(eligibleTownsfolkPool.filter((x) => !chosenTownsfolk.includes(x)))) {
     if (chosenTownsfolk.length >= targetTownsfolk) break;
     chosenTownsfolk.push(id);
+  }
+
+  // Balloonist: +0 or +1 Outsider
+  if (
+    chosenTownsfolk.includes('balloonist') &&
+    targetOutsiders < maxOutsiders &&
+    chosenTownsfolk.length > 1 &&
+    secureRandomInt(2) === 1
+  ) {
+    const dropIdx = chosenTownsfolk.findIndex((id) => id !== 'balloonist' && !forced.has(id));
+    if (dropIdx >= 0) {
+      chosenTownsfolk.splice(dropIdx, 1);
+      targetOutsiders += 1;
+      targetTownsfolk -= 1;
+      appliedNotes.push('Balloonist: +1 Outsider, -1 Townsfolk.');
+    }
   }
 
   // Paired character guarantees
@@ -280,6 +298,7 @@ export function autoBuildBalancedBag(
     const extras = secureShuffle(
       uniqueScript.filter(
         (id) =>
+          id !== 'atheist' &&
           !bag.some((e) => e.characterId === id) &&
           resolveCharacter(id, customChars)?.team === 'townsfolk'
       )
@@ -297,7 +316,13 @@ export function autoBuildBalancedBag(
       ? []
       : pickDemonBluffs(uniqueScript, bag, substitutions, customChars);
 
-  return { bag, bluffs, substitutions, appliedNotes };
+  return {
+    bag,
+    bluffs,
+    substitutions,
+    appliedNotes,
+    hasLilMonsta: demonId === 'lilmonsta',
+  };
 }
 
 function autoSubstitutions(
@@ -418,7 +443,7 @@ export function buildDrawDeck(
 }
 
 export interface PostDrawPrompt {
-  type: 'marionette' | 'lordoftyphon';
+  type: 'marionette' | 'lordoftyphon' | 'bountyhunter';
   demonSeatIndex: number;
   eligibleNeighborIndices: number[];
   warning?: string;
@@ -472,6 +497,26 @@ export function detectPostDrawPrompts(
       type: 'lordoftyphon',
       demonSeatIndex: demonIdx,
       eligibleNeighborIndices: [(demonIdx - 1 + seats.length) % seats.length, (demonIdx + 1) % seats.length],
+    });
+  }
+
+  const hasBountyHunter = seats.some((s) => s.characterId === 'bountyhunter');
+  const hasEvilTownsfolk = seats.some(
+    (s) => s.alignment === 'evil' && resolveCharacter(s.characterId, customChars)?.team === 'townsfolk'
+  );
+  if (hasBountyHunter && !hasEvilTownsfolk) {
+    const eligibleTownsfolk = seats
+      .filter(
+        (s) =>
+          s.characterId !== 'bountyhunter' &&
+          s.alignment === 'good' &&
+          resolveCharacter(s.characterId, customChars)?.team === 'townsfolk'
+      )
+      .map((s) => s.index);
+    prompts.push({
+      type: 'bountyhunter',
+      demonSeatIndex: -1,
+      eligibleNeighborIndices: eligibleTownsfolk,
     });
   }
 

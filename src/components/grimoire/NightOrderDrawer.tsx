@@ -39,7 +39,8 @@ export function NightOrderDrawer({
     state.seats,
     fabledAndLoric,
     customChars,
-    inPlayOnly
+    inPlayOnly,
+    { hasLilMonsta: state.hasLilMonsta }
   );
 
   const launchStepCard = (stepId: string, title: string) => {

@@ -26,6 +26,25 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
 
   const todayNoms = state.nominations.filter((n) => n.day === state.dayNumber);
   const onTheBlock = todayNoms.find((n) => n.isOnTheBlock);
+  const alreadyNominatedBy = new Set(todayNoms.map((n) => n.nominatorIndex));
+  const alreadyBeenNominated = new Set(todayNoms.map((n) => n.nomineeIndex));
+
+  const votingRuleNotes: string[] = [];
+  if (state.seats.some((s) => s.characterId === 'voudon' && !s.isDead)) {
+    votingRuleNotes.push('Voudon in play: only Voudon & dead players may vote (no 50% majority needed, dead keep vote tokens).');
+  }
+  if (state.seats.some((s) => s.characterId === 'bureaucrat' && !s.isDead)) {
+    votingRuleNotes.push('Bureaucrat in play: player marked "3 Votes" counts as 3 votes.');
+  }
+  if (state.seats.some((s) => s.characterId === 'thief' && !s.isDead)) {
+    votingRuleNotes.push('Thief in play: player marked "Negative Vote" counts negatively.');
+  }
+  if (state.seats.some((s) => s.characterId === 'zealot' && !s.isDead) && aliveCount >= 5) {
+    votingRuleNotes.push('Zealot in play (5+ alive): must vote on every nomination.');
+  }
+  if (state.seats.some((s) => s.characterId === 'banshee' && s.isDead)) {
+    votingRuleNotes.push('Banshee (killed by Demon): may nominate twice and vote twice.');
+  }
 
   const toggleVoter = (idx: number) => {
     setVoters((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]));
@@ -57,6 +76,14 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
             Votes to execute: {votesNeeded}
           </span>
         </div>
+
+        {votingRuleNotes.length > 0 && (
+          <div className="rounded-xl bg-[#1F1A28] border border-[#C8A253]/35 px-3.5 py-2.5 text-xs text-[#F2EAD8]/90 space-y-1">
+            {votingRuleNotes.map((note, idx) => (
+              <div key={idx}>{note}</div>
+            ))}
+          </div>
+        )}
 
         {/* On the Block Banner */}
         {onTheBlock && (
@@ -95,7 +122,9 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
               >
                 {state.seats.map((s) => (
                   <option key={s.index} value={s.index}>
-                    #{s.index + 1} {s.name} {s.isDead ? '(Dead)' : ''}
+                    #{s.index + 1} {s.name}
+                    {s.isDead ? ' (Dead)' : ''}
+                    {alreadyNominatedBy.has(s.index) ? ' [Already nominated]' : ''}
                   </option>
                 ))}
               </select>
@@ -110,7 +139,9 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
               >
                 {state.seats.map((s) => (
                   <option key={s.index} value={s.index}>
-                    #{s.index + 1} {s.name} {s.isDead ? '(Dead)' : ''}
+                    #{s.index + 1} {s.name}
+                    {s.isDead ? ' (Dead)' : ''}
+                    {alreadyBeenNominated.has(s.index) ? ' [Nominated today]' : ''}
                   </option>
                 ))}
               </select>

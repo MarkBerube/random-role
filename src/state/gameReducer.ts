@@ -36,6 +36,7 @@ export function createInitialState(): GameState {
     drawRevealed: false,
     hasPendingMarionette: false,
     hasPendingLordOfTyphon: false,
+    hasLilMonsta: false,
     seats: [],
     dayPhase: 'night',
     dayNumber: 1,
@@ -60,6 +61,7 @@ function captureSnapshot(state: GameState): GrimoireSnapshot {
     activeLoricIds: [...state.activeLoricIds],
     hasPendingMarionette: state.hasPendingMarionette,
     hasPendingLordOfTyphon: state.hasPendingLordOfTyphon,
+    hasLilMonsta: state.hasLilMonsta,
   };
 }
 
@@ -189,6 +191,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         bag: auto.bag,
         demonBluffs: auto.bluffs,
         substitutions: auto.substitutions,
+        hasLilMonsta: auto.hasLilMonsta,
         seats: [],
         drawDeck: [],
         drawCursor: 0,
@@ -228,6 +231,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         bag: auto.bag,
         demonBluffs: auto.bluffs,
         substitutions: auto.substitutions,
+        hasLilMonsta: auto.hasLilMonsta,
         seats: [],
         drawDeck: [],
         drawCursor: 0,
@@ -265,6 +269,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         bag: auto.bag,
         demonBluffs: auto.bluffs,
         substitutions: auto.substitutions,
+        hasLilMonsta: auto.hasLilMonsta,
       };
     }
 
@@ -802,6 +807,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         bag: auto.bag,
         demonBluffs: auto.bluffs,
         substitutions: auto.substitutions,
+        hasLilMonsta: auto.hasLilMonsta,
       };
     }
 

@@ -138,6 +138,7 @@ export interface GrimoireSnapshot {
   activeLoricIds: string[];
   hasPendingMarionette: boolean;
   hasPendingLordOfTyphon: boolean;
+  hasLilMonsta: boolean;
 }
 
 export interface GameState {
@@ -157,6 +158,7 @@ export interface GameState {
   drawRevealed: boolean;
   hasPendingMarionette: boolean;
   hasPendingLordOfTyphon: boolean;
+  hasLilMonsta: boolean;
   seats: Seat[];
   dayPhase: 'night' | 'day';
   dayNumber: number;

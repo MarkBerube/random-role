@@ -88,6 +88,7 @@ export function sanitizeGameState(raw: unknown): GameState | null {
     drawRevealed: Boolean(obj.drawRevealed),
     hasPendingMarionette: Boolean(obj.hasPendingMarionette),
     hasPendingLordOfTyphon: Boolean(obj.hasPendingLordOfTyphon),
+    hasLilMonsta: Boolean(obj.hasLilMonsta),
     seats: obj.seats,
     dayPhase: obj.dayPhase === 'day' ? 'day' : 'night',
     dayNumber:

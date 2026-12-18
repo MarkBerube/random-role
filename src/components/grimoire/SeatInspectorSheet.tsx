@@ -52,6 +52,7 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
       ...state.seats.map((s) => s.characterId),
       ...state.activeFabledIds,
       ...state.activeLoricIds,
+      ...(state.hasLilMonsta ? ['lilmonsta'] : []),
     ]);
     for (const id of activeIds) {
       const ch = resolveCharacter(id, customChars);

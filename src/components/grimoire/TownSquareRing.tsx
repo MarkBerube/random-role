@@ -141,13 +141,17 @@ export function TownSquareRing({
                     <strong className="text-[#C8A253]">
                       {prompt.type === 'marionette'
                         ? 'Night 1 Marionette Setup'
-                        : 'Night 1 Lord of Typhon Setup'}
+                        : prompt.type === 'bountyhunter'
+                          ? 'Night 1 Bounty Hunter Setup'
+                          : 'Night 1 Lord of Typhon Setup'}
                     </strong>
                     <p className="text-xs text-[#F2EAD8]/90 mt-0.5">
                       {prompt.warning ??
                         (prompt.type === 'marionette'
                           ? 'Choose one of the Demon\'s Good neighbors to secretly become the Marionette.'
-                          : 'Verify Evil players sit in a contiguous line with Lord of Typhon in the middle (tap seats to swap).')}
+                          : prompt.type === 'bountyhunter'
+                            ? 'Bounty Hunter is in play: pick 1 Townsfolk to start Evil.'
+                            : 'Verify Evil players sit in a contiguous line with Lord of Typhon in the middle (tap seats to swap).')}
                     </p>
                   </div>
                 </div>
@@ -160,6 +164,40 @@ export function TownSquareRing({
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {prompt.type === 'bountyhunter' && prompt.eligibleNeighborIndices.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {prompt.eligibleNeighborIndices.map((idx) => {
+                    const seat = state.seats[idx];
+                    if (!seat) return null;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() =>
+                          dispatch({ type: 'FLIP_ALIGNMENT', seatIndex: idx, alignment: 'evil' })
+                        }
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#221F2D] border border-[#D94848]/50 text-[#F2EAD8] hover:border-[#D94848]"
+                      >
+                        Make {seat.name} Evil
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pick =
+                        prompt.eligibleNeighborIndices[
+                          Math.floor(Math.random() * prompt.eligibleNeighborIndices.length)
+                        ];
+                      dispatch({ type: 'FLIP_ALIGNMENT', seatIndex: pick, alignment: 'evil' });
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#C8A253] text-[#0E0D12] hover:bg-[#d8b464]"
+                  >
+                    Auto-Pick Evil Townsfolk
+                  </button>
+                </div>
+              )}
 
               {prompt.type === 'marionette' && prompt.eligibleNeighborIndices.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">

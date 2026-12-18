@@ -12,6 +12,10 @@ export interface NightStep {
   warnings: string[];
 }
 
+export interface BuildNightOptions {
+  hasLilMonsta?: boolean;
+}
+
 const META_STEPS: Record<string, { title: string; reminder: string }> = {
   dusk: {
     title: 'Dusk',
@@ -37,20 +41,39 @@ export function buildNightSteps(
   seats: Seat[],
   fabledIds: string[] = [],
   customChars: Character[] = [],
-  inPlayOnly = true
+  inPlayOnly = true,
+  options: BuildNightOptions = {}
 ): NightStep[] {
   const order = nightType === 'first' ? FIRST_NIGHT_ORDER : OTHER_NIGHT_ORDER;
   const basePlayerCount = seats.filter((s) => !s.isTraveller).length || seats.length;
-  const suppressEvilInfo =
+  const suppressTeensyInfo =
     nightType === 'first' &&
     isTeensyville(basePlayerCount) &&
     !fabledIds.includes('toymaker');
 
+  const hasAtheist = seats.some((s) => s.characterId === 'atheist');
+  const hasEvilInPlay = seats.some((s) => s.alignment === 'evil');
+  const hasSummoner = seats.some((s) => s.characterId === 'summoner');
+  const hasDemonInPlay = seats.some(
+    (s) => resolveCharacter(s.characterId, customChars)?.team === 'demon'
+  );
+  const hasLegion = seats.some((s) => s.characterId === 'legion');
+  const hasLilMonsta =
+    Boolean(options.hasLilMonsta) ||
+    seats.some((s) => s.reminders.some((r) => r.sourceCharacterId === 'lilmonsta'));
+
   const poppyGrowerAlive = seats.some(
     (s) => s.characterId === 'poppygrower' && !s.isDead
   );
+  const magicianAlive = seats.some(
+    (s) => s.characterId === 'magician' && !s.isDead
+  );
+  const vortoxAlive = seats.some(
+    (s) => s.characterId === 'vortox' && !s.isDead
+  );
 
   const scriptSet = new Set([...scriptCharacterIds, ...fabledIds]);
+  if (hasLilMonsta) scriptSet.add('lilmonsta');
   for (const s of seats) {
     scriptSet.add(s.characterId);
     if (s.perceivedCharacterId) scriptSet.add(s.perceivedCharacterId);
@@ -60,14 +83,35 @@ export function buildNightSteps(
 
   for (const id of order) {
     if (id in META_STEPS) {
-      if ((id === 'minioninfo' || id === 'demoninfo') && suppressEvilInfo) {
-        continue;
+      if (id === 'minioninfo') {
+        if (suppressTeensyInfo || (hasAtheist && !hasEvilInPlay)) continue;
       }
+      if (id === 'demoninfo') {
+        if (suppressTeensyInfo || (hasAtheist && !hasEvilInPlay)) continue;
+        if (hasSummoner && !hasDemonInPlay) continue;
+      }
+
       const meta = META_STEPS[id];
       const warnings: string[] = [];
       if ((id === 'minioninfo' || id === 'demoninfo') && poppyGrowerAlive) {
         warnings.push('Poppy Grower is alive: Evil players do not learn each other.');
       }
+      if (id === 'minioninfo' && magicianAlive) {
+        warnings.push('Magician is alive: show the Magician as a second Demon to Minions.');
+      }
+      if (id === 'demoninfo' && magicianAlive) {
+        warnings.push('Magician is alive: show the Magician as an extra Minion to the Demon.');
+      }
+      if ((id === 'minioninfo' || id === 'demoninfo') && hasLegion) {
+        warnings.push('Legion game: wake all Legion players together to see each other and receive 3 bluffs.');
+      }
+      if (id === 'minioninfo' && hasSummoner && !hasDemonInPlay) {
+        warnings.push('Summoner game: there is no Demon yet; Minions only learn each other.');
+      }
+      if ((id === 'minioninfo' || id === 'demoninfo') && hasLilMonsta) {
+        warnings.push("Lil' Monsta game: Minions wake together on Lil' Monsta step to pick babysitter and see 3 bluffs.");
+      }
+
       steps.push({
         id,
         title: meta.title,
@@ -93,14 +137,18 @@ export function buildNightSteps(
     );
 
     const isFabledOrLoricActive = fabledIds.includes(id);
+    const isLilMonstaActive = id === 'lilmonsta' && hasLilMonsta;
 
     if (inPlayOnly) {
-      if (matchingSeats.length === 0 && !isFabledOrLoricActive) continue;
+      if (matchingSeats.length === 0 && !isFabledOrLoricActive && !isLilMonstaActive) continue;
     } else {
       if (!scriptSet.has(id) && matchingSeats.length === 0) continue;
     }
 
     const warnings: string[] = [];
+    if (vortoxAlive && ch.team === 'townsfolk') {
+      warnings.push('Vortox is in play: Townsfolk abilities must yield false info.');
+    }
     for (const s of matchingSeats) {
       if (s.isDead) {
         warnings.push(`${s.name} is Dead`);
