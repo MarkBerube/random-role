@@ -170,6 +170,26 @@ export type GameAction =
   | { type: 'NEW_GAME'; keepScript: boolean; keepNames: boolean }
   | { type: 'IMPORT_SESSION'; session: GameState };
 
+export function computeVoteWeight(seat: Seat, allSeats: Seat[]): number {
+  const bureaucratAlive = allSeats.some((s) => s.characterId === 'bureaucrat' && !s.isDead);
+  const thiefAlive = allSeats.some((s) => s.characterId === 'thief' && !s.isDead);
+
+  if (bureaucratAlive && seat.reminders.some((r) => r.label.toLowerCase() === '3 votes')) {
+    return 3;
+  }
+  if (thiefAlive && seat.reminders.some((r) => r.label.toLowerCase() === 'negative vote')) {
+    return -1;
+  }
+  if (
+    seat.characterId === 'banshee' &&
+    seat.isDead &&
+    seat.reminders.some((r) => r.label.toLowerCase() === 'has ability')
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
 export function gameReducer(state: GameState, action: GameAction): GameState {
   const customChars = state.activeScript?.customCharacters ?? [];
 
@@ -705,7 +725,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const aliveCount = state.seats.filter((s) => !s.isDead).length;
       const hasAliveVoudon = state.seats.some((s) => s.characterId === 'voudon' && !s.isDead);
       const votesNeeded = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
-      const voteCount = action.voters.length;
+      const voteCount = action.voters.reduce((sum, idx) => {
+        const voterSeat = state.seats[idx];
+        return sum + (voterSeat ? computeVoteWeight(voterSeat, state.seats) : 1);
+      }, 0);
 
       const todayNoms = state.nominations.filter((n) => n.day === state.dayNumber);
       const highestToday = todayNoms.reduce(

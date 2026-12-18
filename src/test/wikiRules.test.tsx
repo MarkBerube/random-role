@@ -200,4 +200,85 @@ describe('Official Blood on the Clocktower Wiki Rules', () => {
     expect(screen.getByRole('button', { name: /Did you vote today\?/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Use your ability\?/i })).toBeInTheDocument();
   });
+
+  it('7. computes official weighted votes for Bureaucrat (x3), Thief (-1), and Demon-killed Banshee (x2), and ignores modifiers when Traveller dies', () => {
+    let state: GameState = {
+      ...createInitialState(),
+      phase: 'grimoire',
+      dayPhase: 'day',
+      dayNumber: 2,
+      activeScript: tb,
+      seats: [
+        makeSeat(0, 'Triple', 'washerwoman', {
+          reminders: [{ id: 'r1', label: '3 Votes', sourceCharacterId: 'bureaucrat' }],
+        }),
+        makeSeat(1, 'Neg', 'empath', {
+          reminders: [{ id: 'r2', label: 'Negative Vote', sourceCharacterId: 'thief' }],
+        }),
+        makeSeat(2, 'Ban', 'banshee', {
+          isDead: true,
+          hasGhostVote: true,
+          reminders: [{ id: 'r3', label: 'Has Ability', sourceCharacterId: 'banshee' }],
+        }),
+        makeSeat(3, 'Normal', 'chef'),
+        makeSeat(4, 'Imp', 'imp'),
+        makeSeat(5, 'Bur', 'bureaucrat', { isTraveller: true }),
+        makeSeat(6, 'Thf', 'thief', { isTraveller: true }),
+      ],
+    };
+
+    // Triple (+3) + Neg (-1) + Ban (+2) + Normal (+1) = 5 total votes!
+    state = gameReducer(state, {
+      type: 'LOG_NOMINATION',
+      nominatorIndex: 3,
+      nomineeIndex: 4,
+      voters: [0, 1, 2, 3],
+    });
+    expect(state.nominations[0].voteCount).toBe(5);
+    expect(state.nominations[0].isOnTheBlock).toBe(true);
+
+    // If Bureaucrat & Thief are exiled/dead, their abilities stop immediately -> Triple (+1) + Neg (+1) = 2
+    state = gameReducer(state, { type: 'EXILE_TRAVELLER', seatIndex: 5 });
+    state = gameReducer(state, { type: 'EXILE_TRAVELLER', seatIndex: 6 });
+    state = gameReducer(state, {
+      type: 'LOG_NOMINATION',
+      nominatorIndex: 0,
+      nomineeIndex: 3,
+      voters: [0, 1],
+    });
+    expect(state.nominations[1].voteCount).toBe(2);
+  });
+
+  it('8. Night Order notes Zombuul fake-death and Vigormortis/Bone Collector Has Ability dead waking, and Organ Grinder warns on Nominations', () => {
+    const seats = [
+      makeSeat(0, 'Zom', 'zombuul', { isDead: true }),
+      makeSeat(1, 'DeadWitch', 'witch', {
+        isDead: true,
+        reminders: [{ id: 'r1', label: 'Has Ability', sourceCharacterId: 'vigormortis' }],
+      }),
+      makeSeat(2, 'OG', 'organgrinder'),
+      makeSeat(3, 'A', 'washerwoman'),
+      makeSeat(4, 'B', 'empath'),
+    ];
+    const n2 = buildNightSteps('other', [...tb.characterIds, 'zombuul', 'witch', 'organgrinder'], seats, [], [], true);
+    const zomStep = n2.find((s) => s.id === 'zombuul')!;
+    expect(zomStep.warnings.some((w) => w.toLowerCase().includes('registers as dead'))).toBe(true);
+    const witchStep = n2.find((s) => s.id === 'witch')!;
+    expect(witchStep.warnings.some((w) => w.includes('Has Ability'))).toBe(true);
+
+    const initial: GameState = {
+      ...createInitialState(),
+      phase: 'grimoire',
+      dayPhase: 'day',
+      dayNumber: 1,
+      activeScript: tb,
+      seats,
+    };
+    render(
+      <GameProvider initialStateOverride={initial}>
+        <NominationsDrawer open onClose={() => {}} />
+      </GameProvider>
+    );
+    expect(screen.getByText(/Organ Grinder in play/i)).toBeInTheDocument();
+  });
 });

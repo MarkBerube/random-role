@@ -176,7 +176,14 @@ export function buildNightSteps(
     }
     for (const s of matchingSeats) {
       if (s.isDead) {
-        warnings.push(`${s.name} is Dead`);
+        const hasDeadAbility = s.reminders.some((r) => r.label.toLowerCase() === 'has ability');
+        if (s.characterId === 'zombuul') {
+          warnings.push(`${s.name} registers as Dead (Zombuul still wakes if nobody died today)`);
+        } else if (hasDeadAbility) {
+          warnings.push(`${s.name} is Dead (Has Ability: still wakes)`);
+        } else {
+          warnings.push(`${s.name} is Dead`);
+        }
       }
       if (s.characterId === 'drunk') {
         warnings.push(`${s.name} is the Drunk (give false/arbitrary info)`);

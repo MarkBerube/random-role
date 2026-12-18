@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Flame, Gavel, Skull, Trash2, UserX } from 'lucide-react';
 import { useGame } from '../../state/GameContext';
+import { computeVoteWeight } from '../../state/gameReducer';
 import { ModalSheet } from '../ui/ModalSheet';
 
 interface NominationsDrawerProps {
@@ -60,8 +61,23 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     votingRuleNotes.push('Zealot in play (5+ alive): must vote on every nomination.');
   }
   if (state.seats.some((s) => s.characterId === 'banshee' && s.isDead)) {
-    votingRuleNotes.push('Banshee (killed by Demon): may nominate twice and vote twice.');
+    votingRuleNotes.push('Banshee (killed by Demon): may nominate twice and vote twice (x2).');
   }
+  if (
+    state.seats.some(
+      (s) =>
+        s.characterId === 'organgrinder' &&
+        !s.isDead &&
+        !s.reminders.some((r) => r.label.toLowerCase().includes('drunk'))
+    )
+  ) {
+    votingRuleNotes.push('Organ Grinder in play: players vote with eyes closed and the vote tally is kept secret.');
+  }
+
+  const weightedTally = voters.reduce((sum, idx) => {
+    const voterSeat = state.seats[idx];
+    return sum + (voterSeat ? computeVoteWeight(voterSeat, state.seats) : 1);
+  }, 0);
 
   const toggleVoter = (idx: number) => {
     setVoters((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]));
@@ -303,12 +319,13 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#ABA293]">Tap players who raised their hand:</span>
                   <span className="font-semibold text-[#C8A253] tabular-nums">
-                    Tally: {voters.length} / {votesNeeded}
+                    Tally: {weightedTally} / {votesNeeded}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {state.seats.map((s) => {
                     const voted = voters.includes(s.index);
+                    const weight = computeVoteWeight(s, state.seats);
                     const cannotVote = hasAliveVoudon ? false : s.isDead && !s.hasGhostVote;
                     return (
                       <button
@@ -324,7 +341,9 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
                             : 'bg-[#181620] border-[#C8A253]/25 text-[#F2EAD8]',
                         ].join(' ')}
                       >
-                        #{s.index + 1} {s.name} {s.isDead ? (s.hasGhostVote ? '👻' : '✕') : ''}
+                        #{s.index + 1} {s.name}
+                        {weight !== 1 ? ` (${weight > 0 ? `x${weight}` : weight})` : ''}{' '}
+                        {s.isDead ? (s.hasGhostVote ? '👻' : '✕') : ''}
                       </button>
                     );
                   })}
@@ -337,7 +356,7 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
                 className="w-full py-2.5 rounded-xl bg-[#C8A253] text-[#0E0D12] font-bold text-sm inline-flex items-center justify-center gap-2 hover:bg-[#d8b464] transition-colors duration-150"
               >
                 <Gavel className="w-4 h-4" />
-                <span>Record Nomination ({voters.length} votes)</span>
+                <span>Record Nomination ({weightedTally} votes)</span>
               </button>
             </div>
 
