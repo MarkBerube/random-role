@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+:root {
+  --bg-velvet: #0E0D12;
+  --bg-card: #181620;
+  --bg-elevated: #221F2D;
+  --border-subtle: rgba(200, 162, 83, 0.22);
+  --border-strong: rgba(200, 162, 83, 0.45);
+  --accent-brass: #C8A253;
+  --text-parchment: #F2EAD8;
+  --text-muted: #ABA293;
+
+  --team-townsfolk: #4B8BF5;
+  --team-outsider: #3AA7A3;
+  --team-minion: #D94848;
+  --team-demon: #E02847;
+  --team-traveller: #9B6BFF;
+  --team-fabled: #D4AF37;
+  --team-loric: #2E9E6B;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+html,
+body {
+  background-color: var(--bg-velvet);
+  color: var(--text-parchment);
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+  margin: 0;
+  overscroll-behavior-y: contain;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.grimoire-felt {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(42, 34, 58, 0.65) 0%, rgba(18, 16, 26, 0.92) 60%, #0E0D12 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

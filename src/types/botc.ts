@@ -1,0 +1,177 @@
+export type Team =
+  | 'townsfolk'
+  | 'outsider'
+  | 'minion'
+  | 'demon'
+  | 'traveller'
+  | 'fabled'
+  | 'loric';
+
+export type Edition =
+  | 'tb'
+  | 'bmr'
+  | 'snv'
+  | 'carousel'
+  | 'fabled'
+  | 'loric'
+  | 'custom';
+
+export type Alignment = 'good' | 'evil';
+
+export interface Character {
+  id: string;
+  name: string;
+  team: Team;
+  edition: Edition;
+  ability: string;
+  firstNight: number;
+  firstNightReminder: string;
+  otherNight: number;
+  otherNightReminder: string;
+  reminders: string[];
+  remindersGlobal?: string[];
+  setup?: boolean;
+  setupNote?: string;
+  repeatable?: boolean;
+}
+
+export interface Jinx {
+  id1: string;
+  id2: string;
+  rule: string;
+}
+
+export interface ScriptDefinition {
+  id: string;
+  name: string;
+  description: string;
+  editionTag: string;
+  characterIds: string[];
+  fabledIds?: string[];
+  loricIds?: string[];
+  customCharacters?: Character[];
+  isBuiltIn?: boolean;
+}
+
+export interface BagEntry {
+  characterId: string;
+  count: number;
+}
+
+export interface SubstitutionConfig {
+  drunkPerceivedId?: string;
+  lunaticPerceivedId?: string;
+}
+
+export interface DrawToken {
+  trueCharacterId: string;
+  shownCharacterId: string;
+  alignment: Alignment;
+}
+
+export interface ReminderAttachment {
+  id: string;
+  sourceCharacterId?: string;
+  label: string;
+  color?: string;
+}
+
+export interface Seat {
+  index: number;
+  name: string;
+  characterId: string;
+  perceivedCharacterId?: string;
+  alignment: Alignment;
+  isDead: boolean;
+  hasGhostVote: boolean;
+  isTraveller: boolean;
+  reminders: ReminderAttachment[];
+  notes: string;
+}
+
+export interface NominationRecord {
+  id: string;
+  day: number;
+  nominatorIndex: number;
+  nomineeIndex: number;
+  voters: number[];
+  voteCount: number;
+  votesNeeded: number;
+  isOnTheBlock: boolean;
+}
+
+export type FlashCardPreset =
+  | 'minions'
+  | 'demon'
+  | 'bluffs'
+  | 'selected_you'
+  | 'you_are'
+  | 'this_player_is'
+  | 'make_choice'
+  | 'custom';
+
+export interface FlashCardPayload {
+  preset: FlashCardPreset;
+  headline: string;
+  subtext?: string;
+  characterIds?: string[];
+  playerNames?: string[];
+}
+
+export type GamePhase =
+  | 'home'
+  | 'setup'
+  | 'draw'
+  | 'unlock'
+  | 'grimoire'
+  | 'player-script';
+
+export interface GrimoireSnapshot {
+  seats: Seat[];
+  dayPhase: 'night' | 'day';
+  dayNumber: number;
+  checkedNightIds: string[];
+  nominations: NominationRecord[];
+  executedTodayIndex: number | null;
+  demonBluffs: string[];
+  activeFabledIds: string[];
+  activeLoricIds: string[];
+  hasPendingMarionette: boolean;
+  hasPendingLordOfTyphon: boolean;
+}
+
+export interface GameState {
+  schemaVersion: 1;
+  phase: GamePhase;
+  activeScript: ScriptDefinition | null;
+  playerCount: number;
+  seatNames: string[];
+  bag: BagEntry[];
+  substitutions: SubstitutionConfig;
+  demonBluffs: string[];
+  activeFabledIds: string[];
+  activeLoricIds: string[];
+  gmPin: string;
+  drawDeck: DrawToken[];
+  drawCursor: number;
+  drawRevealed: boolean;
+  hasPendingMarionette: boolean;
+  hasPendingLordOfTyphon: boolean;
+  seats: Seat[];
+  dayPhase: 'night' | 'day';
+  dayNumber: number;
+  checkedNightIds: string[];
+  nominations: NominationRecord[];
+  executedTodayIndex: number | null;
+  postDrawDismissed: boolean;
+  undoStack: GrimoireSnapshot[];
+}
+
+export function normalizeCharacterId(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+export function defaultAlignmentForTeam(team: Team): Alignment {
+  if (team === 'minion' || team === 'demon') return 'evil';
+  return 'good';
+}
