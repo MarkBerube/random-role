@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
   Gavel,
   ListChecks,
@@ -23,12 +24,14 @@ import { NightOrderDrawer } from './NightOrderDrawer';
 import { FlashCardOverlay } from './FlashCardOverlay';
 import { NominationsDrawer } from './NominationsDrawer';
 import { TravellersFabledModal } from './TravellersFabledModal';
+import { StorytellerStatsModal } from './StorytellerStatsModal';
 import { ModalSheet } from '../ui/ModalSheet';
 
 export function GrimoireScreen() {
   const { state, dispatch, clearAllData } = useGame();
   const [selectedSeatIndex, setSelectedSeatIndex] = useState<number | null>(null);
   const [bluffsOpen, setBluffsOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [nightOrderOpen, setNightOrderOpen] = useState(false);
   const [nominationsOpen, setNominationsOpen] = useState(false);
@@ -110,6 +113,17 @@ export function GrimoireScreen() {
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            onClick={() => setStatsOpen(true)}
+            aria-label="Storyteller stats"
+            title="Live Storyteller stats (ghost votes, voting power, roles)"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/30 text-xs font-medium text-[#C8A253] hover:border-[#C8A253] transition-colors duration-150"
+          >
+            <BarChart3 className="w-4 h-4" />
+            <span className="hidden sm:inline">Stats</span>
+          </button>
+
+          <button
+            type="button"
             disabled={state.undoStack.length === 0}
             onClick={() => dispatch({ type: 'UNDO' })}
             aria-label="Undo"
@@ -136,6 +150,7 @@ export function GrimoireScreen() {
         onSelectSeat={(idx) => setSelectedSeatIndex(idx)}
         onOpenBluffs={() => setBluffsOpen(true)}
         onOpenModifiers={() => setModifiersOpen(true)}
+        onOpenStats={() => setStatsOpen(true)}
       />
 
       {/* Sticky Storyteller Utility Dock */}
@@ -210,10 +225,21 @@ export function GrimoireScreen() {
       <FlashCardOverlay
         open={flashCardOpen}
         initialPayload={flashCardPayload}
+        onInspectSeat={(idx) => {
+          setFlashCardOpen(false);
+          setFlashCardPayload(null);
+          setSelectedSeatIndex(idx);
+        }}
         onClose={() => {
           setFlashCardOpen(false);
           setFlashCardPayload(null);
         }}
+      />
+
+      <StorytellerStatsModal
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
+        onSelectSeat={(idx) => setSelectedSeatIndex(idx)}
       />
 
       <NominationsDrawer

@@ -117,6 +117,7 @@ export type FlashCardPreset =
   | 'did_nominate'
   | 'did_vote'
   | 'use_ability'
+  | 'pick_player'
   | 'custom';
 
 export interface FlashCardPayload {
@@ -125,6 +126,9 @@ export interface FlashCardPayload {
   subtext?: string;
   characterIds?: string[];
   playerNames?: string[];
+  pickerMax?: number;
+  pickerSourceCharacterId?: string;
+  pickerAliveOnly?: boolean;
 }
 
 export type GamePhase =

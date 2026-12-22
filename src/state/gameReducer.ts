@@ -222,6 +222,7 @@ export type GameAction =
   | { type: 'ADVANCE_PHASE' }
   | { type: 'SET_PHASE_DAY_NIGHT'; dayPhase: 'night' | 'day'; dayNumber: number }
   | { type: 'TOGGLE_NIGHT_CHECK'; stepId: string }
+  | { type: 'CLEAR_NIGHT_CHECKS'; prefix?: 'first:' | 'other:' }
   | {
       type: 'LOG_NOMINATION';
       nominatorIndex: number;
@@ -903,12 +904,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           undoStack,
         };
       }
-      // Day -> Night: preserve executedTodayIndex & executedDiedToday for Undertaker/Cannibal/Zombuul/Mastermind!
+      // Day -> Night: preserve executedTodayIndex & executedDiedToday for Undertaker/Cannibal/Zombuul/Mastermind,
+      // and keep First Night ('first:*') checks saved across all subsequent days while resetting recurring ('other:*') checks!
       return {
         ...state,
         dayPhase: 'night',
         dayNumber: state.dayNumber + 1,
-        checkedNightIds: [],
+        checkedNightIds: state.checkedNightIds.filter((id) => id.startsWith('first:')),
         undoStack,
       };
     }
@@ -920,11 +922,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         : state.dayNumber;
       const clearExec =
         nextDay !== state.dayNumber || (action.dayPhase === 'day' && state.dayPhase === 'night');
+      const nextCheckedNightIds =
+        action.dayPhase === 'night' && nextDay > 1
+          ? state.checkedNightIds.filter((id) => id.startsWith('first:'))
+          : state.checkedNightIds;
       return {
         ...state,
         dayPhase: action.dayPhase,
         dayNumber: nextDay,
-        checkedNightIds: action.dayPhase === 'night' ? [] : state.checkedNightIds,
+        checkedNightIds: nextCheckedNightIds,
         executedTodayIndex: clearExec ? null : state.executedTodayIndex,
         executedDiedToday: clearExec ? false : state.executedDiedToday,
         undoStack,
@@ -937,6 +943,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ? state.checkedNightIds.filter((id) => id !== action.stepId)
         : [...state.checkedNightIds, action.stepId];
       return { ...state, checkedNightIds };
+    }
+
+    case 'CLEAR_NIGHT_CHECKS': {
+      const prefix = action.prefix;
+      return {
+        ...state,
+        checkedNightIds: prefix
+          ? state.checkedNightIds.filter((id) => !id.startsWith(prefix))
+          : [],
+      };
     }
 
     case 'LOG_NOMINATION': {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Eye, Info } from 'lucide-react';
+import { AlertTriangle, Check, Crosshair, Eye, Info, RotateCcw } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
 import { resolveCharacter } from '../../data/catalog';
 import { buildNightSteps } from '../../engine/nightOrder';
@@ -13,6 +13,9 @@ interface NightOrderDrawerProps {
   onClose: () => void;
   onLaunchFlashCard: (payload: FlashCardPayload) => void;
 }
+
+const MULTI_PICK_2 = new Set(['fortuneteller', 'innkeeper', 'shabaloth', 'seamstress', 'harpy', 'chambermaid']);
+const MULTI_PICK_3 = new Set(['alhadikhia', 'po']);
 
 export function NightOrderDrawer({
   open,
@@ -34,8 +37,8 @@ export function NightOrderDrawer({
   const customChars = state.activeScript?.customCharacters ?? [];
   const fabledAndLoric = [...state.activeFabledIds, ...state.activeLoricIds];
 
-  const steps = buildNightSteps(
-    nightTab,
+  const firstSteps = buildNightSteps(
+    'first',
     state.activeScript?.characterIds ?? [],
     state.seats,
     fabledAndLoric,
@@ -43,13 +46,39 @@ export function NightOrderDrawer({
     inPlayOnly,
     {
       hasLilMonsta: state.hasLilMonsta,
-      dayNumber: nightTab === 'first' ? 1 : state.dayNumber,
+      dayNumber: 1,
       startingOutsiderCount: state.startingOutsiderCount,
       nominations: state.nominations,
       executedTodayIndex: state.executedTodayIndex,
       executedDiedToday: state.executedDiedToday,
     }
   );
+
+  const otherSteps = buildNightSteps(
+    'other',
+    state.activeScript?.characterIds ?? [],
+    state.seats,
+    fabledAndLoric,
+    customChars,
+    inPlayOnly,
+    {
+      hasLilMonsta: state.hasLilMonsta,
+      dayNumber: Math.max(2, state.dayNumber),
+      startingOutsiderCount: state.startingOutsiderCount,
+      nominations: state.nominations,
+      executedTodayIndex: state.executedTodayIndex,
+      executedDiedToday: state.executedDiedToday,
+    }
+  );
+
+  const steps = nightTab === 'first' ? firstSteps : otherSteps;
+  const firstDoneCount = firstSteps.filter((s) =>
+    state.checkedNightIds.includes(`first:${s.id}`)
+  ).length;
+  const otherDoneCount = otherSteps.filter((s) =>
+    state.checkedNightIds.includes(`other:${s.id}`)
+  ).length;
+  const activeDoneCount = nightTab === 'first' ? firstDoneCount : otherDoneCount;
 
   const launchStepCard = (stepId: string, title: string) => {
     const magicianSeats = state.seats.filter(
@@ -98,6 +127,25 @@ export function NightOrderDrawer({
     });
   };
 
+  const launchTargetPicker = (stepId: string, team?: string) => {
+    const pickerMax = MULTI_PICK_3.has(stepId) ? 3 : MULTI_PICK_2.has(stepId) ? 2 : 1;
+    const isDemonKill = team === 'demon' && nightTab === 'other';
+    const headline = isDemonKill
+      ? pickerMax > 1
+        ? `Choose up to ${pickerMax} players tonight`
+        : 'Choose who dies tonight'
+      : pickerMax > 1
+        ? `Choose ${pickerMax} players`
+        : 'Choose a player';
+
+    onLaunchFlashCard({
+      preset: 'pick_player',
+      headline,
+      pickerMax,
+      pickerSourceCharacterId: stepId,
+    });
+  };
+
   return (
     <ModalSheet
       open={open}
@@ -112,37 +160,54 @@ export function NightOrderDrawer({
               type="button"
               onClick={() => setNightTab('first')}
               className={[
-                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150',
+                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 tabular-nums',
                 nightTab === 'first'
                   ? 'bg-[#C8A253] text-[#0E0D12]'
                   : 'text-[#ABA293] hover:text-[#F2EAD8]',
               ].join(' ')}
             >
-              First Night
+              First Night ({firstDoneCount}/{firstSteps.length})
             </button>
             <button
               type="button"
               onClick={() => setNightTab('other')}
               className={[
-                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150',
+                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 tabular-nums',
                 nightTab === 'other'
                   ? 'bg-[#C8A253] text-[#0E0D12]'
                   : 'text-[#ABA293] hover:text-[#F2EAD8]',
               ].join(' ')}
             >
-              Other Nights
+              Other Nights ({otherDoneCount}/{otherSteps.length})
             </button>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-[#F2EAD8] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={inPlayOnly}
-              onChange={(e) => setInPlayOnly(e.target.checked)}
-              className="accent-[#C8A253] w-4 h-4"
-            />
-            <span>In-play roles only</span>
-          </label>
+          <div className="flex items-center gap-3">
+            {activeDoneCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  dispatch({
+                    type: 'CLEAR_NIGHT_CHECKS',
+                    prefix: nightTab === 'first' ? 'first:' : 'other:',
+                  })
+                }
+                className="inline-flex items-center gap-1 text-xs text-[#ABA293] hover:text-[#F2EAD8]"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Clear tab</span>
+              </button>
+            )}
+            <label className="inline-flex items-center gap-2 text-xs text-[#F2EAD8] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={inPlayOnly}
+                onChange={(e) => setInPlayOnly(e.target.checked)}
+                className="accent-[#C8A253] w-4 h-4"
+              />
+              <span>In-play roles only</span>
+            </label>
+          </div>
         </div>
 
         <ol className="space-y-2">
@@ -194,14 +259,27 @@ export function NightOrderDrawer({
                     </div>
 
                     {step.id !== 'dusk' && step.id !== 'dawn' && (
-                      <button
-                        type="button"
-                        onClick={() => launchStepCard(step.id, step.title)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#C8A253]/30 text-[11px] text-[#C8A253] hover:border-[#C8A253]"
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>Card</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {!step.isMeta && state.seats.length > 0 && (
+                          <button
+                            type="button"
+                            aria-label={`Pick target for ${step.title}`}
+                            onClick={() => launchTargetPicker(step.id, step.team)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#E02847]/40 text-[11px] text-[#F2EAD8] hover:border-[#E02847]"
+                          >
+                            <Crosshair className="w-3 h-3 text-[#E02847]" />
+                            <span>Pick</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => launchStepCard(step.id, step.title)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#C8A253]/30 text-[11px] text-[#C8A253] hover:border-[#C8A253]"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>Card</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
