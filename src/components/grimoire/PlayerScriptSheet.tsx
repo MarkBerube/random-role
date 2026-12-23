@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Lock, Search, AlertTriangle } from 'lucide-react';
 import type { Character, Team } from '../../types/botc';
+import { normalizeCharacterId } from '../../types/botc';
 import { getActiveJinxes, resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
 import { CharacterSigil, TEAM_COLORS, TEAM_LABELS } from '../icons/CharacterSigil';
@@ -58,7 +59,9 @@ export function PlayerScriptSheet() {
     [script]
   );
 
-  const hasHermitOnScript = Boolean(script?.characterIds.includes('hermit'));
+  const hasHermitOnScript = Boolean(
+    script?.characterIds.some((id) => normalizeCharacterId(id) === 'hermit')
+  );
 
   const activeModifiers = useMemo(() => {
     return [...state.activeFabledIds, ...state.activeLoricIds]
@@ -170,7 +173,7 @@ export function PlayerScriptSheet() {
                       {t.character!.name}{' '}
                       <span className="text-xs font-normal text-[#ABA293]">
                         (#{t.seatIndex + 1} {t.seatName}
-                        {t.isDead ? ' · Exiled' : ''})
+                        {t.isDead ? ' · Dead' : ''})
                       </span>
                     </div>
                     <p className="text-xs text-[#ABA293] leading-relaxed mt-0.5">

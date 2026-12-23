@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Eye, UserPlus } from 'lucide-react';
 import type { Alignment, FlashCardPayload } from '../../types/botc';
 import {
@@ -27,7 +27,21 @@ export function TravellersFabledModal({
   const [alignment, setAlignment] = useState<Alignment>('good');
   const [insertAt, setInsertAt] = useState<number | 'end'>('end');
 
+  useEffect(() => {
+    if (!open || (insertAt !== 'end' && insertAt >= state.seats.length)) {
+      setInsertAt('end');
+    }
+  }, [open, state.seats.length, insertAt]);
+
   const customChars = state.activeScript?.customCharacters ?? [];
+  const allFabled = [
+    ...FABLED_CHARACTERS,
+    ...customChars.filter((c) => c.team === 'fabled' && !FABLED_CHARACTERS.some((f) => f.id === c.id)),
+  ];
+  const allLoric = [
+    ...LORIC_CHARACTERS,
+    ...customChars.filter((c) => c.team === 'loric' && !LORIC_CHARACTERS.some((l) => l.id === c.id)),
+  ];
   const currentTravellerCount = state.seats.filter((s) => s.isTraveller).length;
   const atTravellerCap = currentTravellerCount >= 5 || state.seats.length >= 20;
   const duplicateTraveller = state.seats.some((s) => s.characterId === travellerId);
@@ -200,7 +214,7 @@ export function TravellersFabledModal({
         <section className="space-y-2.5">
           <h3 className="font-display text-base font-semibold text-[#D4AF37]">Fabled</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {FABLED_CHARACTERS.map((f) => {
+            {allFabled.map((f) => {
               const active = state.activeFabledIds.includes(f.id);
               return (
                 <button
@@ -226,7 +240,7 @@ export function TravellersFabledModal({
         <section className="space-y-2.5">
           <h3 className="font-display text-base font-semibold text-[#2E9E6B]">Loric</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {LORIC_CHARACTERS.map((l) => {
+            {allLoric.map((l) => {
               const active = state.activeLoricIds.includes(l.id);
               return (
                 <button

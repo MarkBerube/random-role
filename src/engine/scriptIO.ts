@@ -103,12 +103,22 @@ export function parseScriptJson(rawJson: string): ParsedScriptResult {
 
         const trimmedAbility = obj.ability.trim();
         const trimmedName = obj.name.trim();
+        const knownReminders = known
+          ? [...known.reminders, ...(known.remindersGlobal ?? [])]
+          : [];
+        const remindersMatchCatalog =
+          mergedReminders.length === 0 ||
+          (known !== undefined &&
+            mergedReminders.length === knownReminders.length &&
+            mergedReminders.every((r) => knownReminders.includes(r)));
         const isIdenticalToCatalog =
           known &&
           known.name === trimmedName &&
           known.team === team &&
           known.ability === trimmedAbility &&
-          mergedReminders.length === 0;
+          remindersMatchCatalog &&
+          typeof obj.firstNightReminder !== 'string' &&
+          typeof obj.otherNightReminder !== 'string';
 
         if (!isIdenticalToCatalog) {
           const custom: Character = {
@@ -117,12 +127,21 @@ export function parseScriptJson(rawJson: string): ParsedScriptResult {
             team,
             edition: 'custom',
             ability: trimmedAbility,
-            firstNight: typeof obj.firstNight === 'number' ? obj.firstNight : 0,
-            firstNightReminder: typeof obj.firstNightReminder === 'string' ? obj.firstNightReminder : '',
-            otherNight: typeof obj.otherNight === 'number' ? obj.otherNight : 0,
-            otherNightReminder: typeof obj.otherNightReminder === 'string' ? obj.otherNightReminder : '',
-            reminders: mergedReminders,
-            setup: Boolean(obj.setup),
+            firstNight:
+              typeof obj.firstNight === 'number' ? obj.firstNight : (known?.firstNight ?? 0),
+            firstNightReminder:
+              typeof obj.firstNightReminder === 'string'
+                ? obj.firstNightReminder
+                : (known?.firstNightReminder ?? ''),
+            otherNight:
+              typeof obj.otherNight === 'number' ? obj.otherNight : (known?.otherNight ?? 0),
+            otherNightReminder:
+              typeof obj.otherNightReminder === 'string'
+                ? obj.otherNightReminder
+                : (known?.otherNightReminder ?? ''),
+            reminders: mergedReminders.length > 0 ? mergedReminders : (known?.reminders ?? []),
+            remindersGlobal: globalReminders.length > 0 ? globalReminders : undefined,
+            setup: typeof obj.setup === 'boolean' ? obj.setup : Boolean(known?.setup),
           };
           const existingIdx = customCharacters.findIndex((c) => c.id === custom.id);
           if (existingIdx >= 0) customCharacters[existingIdx] = custom;
@@ -171,6 +190,9 @@ function serializeCustomCharacter(custom: Character): Record<string, unknown> {
     otherNightReminder: custom.otherNightReminder,
     reminders: custom.reminders,
   };
+  if (custom.remindersGlobal && custom.remindersGlobal.length > 0) {
+    payload.remindersGlobal = custom.remindersGlobal;
+  }
   if (custom.setup) payload.setup = true;
   return payload;
 }

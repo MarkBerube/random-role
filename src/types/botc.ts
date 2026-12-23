@@ -103,6 +103,7 @@ export interface NominationRecord {
   minionNominated?: boolean;
   isStorytellerTarget?: boolean;
   resolvedByExecution?: boolean;
+  failedByLegion?: boolean;
   departedNominatorName?: string;
 }
 
@@ -129,6 +130,7 @@ export interface FlashCardPayload {
   pickerMax?: number;
   pickerSourceCharacterId?: string;
   pickerAliveOnly?: boolean;
+  pickerExact?: boolean;
 }
 
 export type GamePhase =

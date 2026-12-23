@@ -206,7 +206,7 @@ export function GrimoireScreen() {
         </div>
       </nav>
 
-      {/* Seat Inspector */}
+      {/* Seat Inspector (z-70 so inspecting from multi-pick FlashCardOverlay preserves remaining picks) */}
       <SeatInspectorSheet
         seatIndex={selectedSeatIndex}
         onClose={() => setSelectedSeatIndex(null)}
@@ -219,20 +219,6 @@ export function GrimoireScreen() {
         onLaunchFlashCard={(payload) => {
           setNightOrderOpen(false);
           openFlashCard(payload);
-        }}
-      />
-
-      <FlashCardOverlay
-        open={flashCardOpen}
-        initialPayload={flashCardPayload}
-        onInspectSeat={(idx) => {
-          setFlashCardOpen(false);
-          setFlashCardPayload(null);
-          setSelectedSeatIndex(idx);
-        }}
-        onClose={() => {
-          setFlashCardOpen(false);
-          setFlashCardPayload(null);
         }}
       />
 
@@ -251,6 +237,17 @@ export function GrimoireScreen() {
         open={modifiersOpen}
         onClose={() => setModifiersOpen(false)}
         onLaunchFlashCard={(payload) => openFlashCard(payload)}
+      />
+
+      {/* FlashCardOverlay rendered after other z-50 modals with z-[60] so player picker stays strictly on top */}
+      <FlashCardOverlay
+        open={flashCardOpen}
+        initialPayload={flashCardPayload}
+        onInspectSeat={(idx) => setSelectedSeatIndex(idx)}
+        onClose={() => {
+          setFlashCardOpen(false);
+          setFlashCardPayload(null);
+        }}
       />
 
       {/* Demon Bluffs Panel */}

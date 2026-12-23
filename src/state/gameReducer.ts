@@ -26,7 +26,7 @@ export function isSeatDroisoned(seat: Seat): boolean {
   if (baristaSober) return false;
   return seat.reminders.some((r) => {
     const l = r.label.toLowerCase();
-    if (l === 'is the drunk' || l === 'is the marionette') return false;
+    if (l === 'is the drunk' || l === 'is the marionette' || l === 'everyone is drunk') return false;
     return l.includes('poison') || l.includes('drunk');
   });
 }
@@ -168,14 +168,15 @@ function resolveStartBluffs(
   customChars: ReturnType<typeof getCharactersByEditions>
 ): string[] {
   if (!state.activeScript) return [];
-  if (state.demonBluffs.length > 0) return state.demonBluffs;
   const hasAtheist = state.bag.some((b) => b.characterId === 'atheist' && b.count > 0);
   if (hasAtheist) return [];
   const hasSummoner = state.bag.some((b) => b.characterId === 'summoner' && b.count > 0);
   const hasPope = state.activeLoricIds.includes('pope');
+  // 5–6p core rule (all editions): 0 bluffs unless Toymaker or Summoner is active
   if (deckSize <= 6 && !state.activeFabledIds.includes('toymaker') && !hasSummoner) {
     return [];
   }
+  if (state.demonBluffs.length > 0) return state.demonBluffs;
   return pickDemonBluffs(
     state.activeScript.characterIds,
     state.bag,
@@ -406,7 +407,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const count = Math.max(0, Math.min(15, Math.round(action.count)));
       // Treat Lil' Monsta as the active Babysitter Demon toggle (never placed in draw bag)
       if (action.characterId === 'lilmonsta') {
-        const nextBag = state.bag.filter((b) => b.characterId !== 'lilmonsta');
+        const nextBag =
+          count > 0
+            ? state.bag.filter(
+                (b) =>
+                  b.characterId !== 'lilmonsta' &&
+                  resolveCharacter(b.characterId, customChars)?.team !== 'demon'
+              )
+            : state.bag.filter((b) => b.characterId !== 'lilmonsta');
         return {
           ...state,
           bag: nextBag,
@@ -473,7 +481,27 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const activeFabledIds = has
         ? state.activeFabledIds.filter((x) => x !== action.id)
         : [...state.activeFabledIds, action.id];
-      return { ...state, activeFabledIds, undoStack };
+
+      // Sync 5–6p Toymaker bluffs immediately during setup
+      let demonBluffs = state.demonBluffs;
+      if (action.id === 'toymaker' && state.phase === 'setup' && state.activeScript && state.playerCount <= 6) {
+        const hasSummoner = state.bag.some((b) => b.characterId === 'summoner' && b.count > 0);
+        const hasAtheist = state.bag.some((b) => b.characterId === 'atheist' && b.count > 0);
+        if (!has && demonBluffs.length === 0 && !hasAtheist) {
+          demonBluffs = pickDemonBluffs(
+            state.activeScript.characterIds,
+            state.bag,
+            state.substitutions,
+            customChars,
+            3,
+            state.activeLoricIds.includes('pope')
+          );
+        } else if (has && !hasSummoner) {
+          demonBluffs = [];
+        }
+      }
+
+      return { ...state, activeFabledIds, demonBluffs, undoStack };
     }
 
     case 'TOGGLE_LORIC': {
@@ -500,7 +528,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         state.substitutions,
         state.activeScript.characterIds,
         customChars,
-        bluffs
+        bluffs,
+        state.activeLoricIds.includes('pope')
       );
       if (deck.length === 0) return state;
 
@@ -544,7 +573,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         state.substitutions,
         state.activeScript.characterIds,
         customChars,
-        bluffs
+        bluffs,
+        state.activeLoricIds.includes('pope')
       );
       if (deck.length === 0) return state;
 
@@ -873,9 +903,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
               ],
         };
       });
+      const startingOutsiderCount =
+        state.dayNumber === 1
+          ? seats.filter((s) => resolveCharacter(s.characterId, customChars)?.team === 'outsider').length
+          : state.startingOutsiderCount;
       return {
         ...state,
         seats,
+        startingOutsiderCount,
         hasPendingMarionette: false,
         undoStack,
       };
@@ -920,10 +955,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const nextDay = Number.isFinite(action.dayNumber)
         ? Math.max(1, Math.floor(action.dayNumber))
         : state.dayNumber;
-      const clearExec =
-        nextDay !== state.dayNumber || (action.dayPhase === 'day' && state.dayPhase === 'night');
+      const isDayToNextNight =
+        state.dayPhase === 'day' &&
+        action.dayPhase === 'night' &&
+        nextDay === state.dayNumber + 1;
+      const isSamePhaseAndDay =
+        action.dayPhase === state.dayPhase && nextDay === state.dayNumber;
+      const clearExec = !isDayToNextNight && !isSamePhaseAndDay;
       const nextCheckedNightIds =
-        action.dayPhase === 'night' && nextDay > 1
+        action.dayPhase === 'night' && nextDay > 1 && !isSamePhaseAndDay
           ? state.checkedNightIds.filter((id) => id.startsWith('first:'))
           : state.checkedNightIds;
       return {
@@ -946,12 +986,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'CLEAR_NIGHT_CHECKS': {
+      const undoStack = pushUndo(state);
       const prefix = action.prefix;
       return {
         ...state,
         checkedNightIds: prefix
           ? state.checkedNightIds.filter((id) => !id.startsWith(prefix))
           : [],
+        undoStack,
       };
     }
 
@@ -991,9 +1033,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         uniqueVoters.every((idx) => state.seats[idx]?.alignment === 'evil');
       const legionFailed = hasAliveLegion && onlyEvilVoted && !action.legionOverride;
 
-      // Ignore nominations already resolved by an earlier execution (supports Butcher's 2nd execution!)
+      // Ignore nominations already resolved by an earlier execution (Butcher 2nd execution)
+      // or failed by Legion's only-evil-voted rule
       const activeTodayNoms = state.nominations.filter(
-        (n) => n.day === state.dayNumber && !n.resolvedByExecution
+        (n) => n.day === state.dayNumber && !n.resolvedByExecution && !n.failedByLegion
       );
       const highestToday = activeTodayNoms.reduce(
         (max, n) => (n.voteCount >= n.votesNeeded ? Math.max(max, n.voteCount) : max),
@@ -1015,14 +1058,20 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         );
       }
 
-      // Snapshot Flowergirl (Demon voted) & Town Crier (Minion nominated) at exact vote time
+      // Snapshot Flowergirl (Demon voted, incl. Lil' Monsta holder) & Town Crier (Minion nominated, incl. Legion)
       const demonVoted = uniqueVoters.some((idx) => {
         const s = state.seats[idx];
-        return s && resolveCharacter(s.characterId, customChars)?.team === 'demon';
+        if (!s) return false;
+        return (
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+          s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
+        );
       });
       const nominatorSeat = state.seats[action.nominatorIndex];
       const minionNominated = Boolean(
-        nominatorSeat && resolveCharacter(nominatorSeat.characterId, customChars)?.team === 'minion'
+        nominatorSeat &&
+          (resolveCharacter(nominatorSeat.characterId, customChars)?.team === 'minion' ||
+            nominatorSeat.characterId === 'legion')
       );
 
       const record: NominationRecord = {
@@ -1037,6 +1086,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         demonVoted,
         minionNominated,
         isStorytellerTarget: action.isStorytellerTarget,
+        failedByLegion: legionFailed ? true : undefined,
       };
 
       // Mark spent ghost votes for dead voters:
@@ -1073,16 +1123,21 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'EXECUTE_SEAT': {
       const undoStack = pushUndo(state);
       const survives = Boolean(action.survives);
+      const targetSeat = state.seats.find((s) => s.index === action.seatIndex);
+      const wasAlreadyDead = Boolean(targetSeat?.isDead);
+      const actuallyDied = !survives && !wasAlreadyDead;
+
+      // Never grant a free second ghost vote when executing an already-dead seat
       const seats = survives
         ? state.seats
         : state.seats.map((s) =>
             s.index === action.seatIndex
-              ? { ...s, isDead: true, hasGhostVote: true }
+              ? { ...s, isDead: true, hasGhostVote: s.isDead ? s.hasGhostVote : true }
               : s
           );
-      // Clear On-the-Block status and mark today's active block nomination resolved (enables Butcher 2nd execution)
+      // Mark ALL prior nominations today as resolved so Butcher's 2nd execution starts with a fresh voting bar
       const nominations = state.nominations.map((n) => {
-        if (n.day === state.dayNumber && n.isOnTheBlock) {
+        if (n.day === state.dayNumber && !n.resolvedByExecution) {
           return { ...n, isOnTheBlock: false, resolvedByExecution: true };
         }
         return n;
@@ -1092,7 +1147,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         seats,
         nominations,
         executedTodayIndex: action.seatIndex,
-        executedDiedToday: !survives,
+        executedDiedToday: actuallyDied,
         undoStack,
       };
     }
@@ -1124,9 +1179,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'UNDO': {
       if (state.undoStack.length === 0) return state;
       const last = state.undoStack[state.undoStack.length - 1];
+      // Preserve night checkmarks made after the last undoable action unless undoing a phase change or CLEAR_NIGHT_CHECKS
+      const phaseChanged =
+        last.dayNumber !== state.dayNumber || last.dayPhase !== state.dayPhase;
+      const checksWereCleared = state.checkedNightIds.length < last.checkedNightIds.length;
+      const checkedNightIds =
+        phaseChanged || checksWereCleared ? last.checkedNightIds : state.checkedNightIds;
       return {
         ...state,
         ...last,
+        checkedNightIds,
         undoStack: state.undoStack.slice(0, -1),
       };
     }

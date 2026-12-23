@@ -136,13 +136,14 @@ export function TownSquareRing({
   const evilCount = state.seats.filter((s) => s.alignment === 'evil').length;
   const goodCount = state.seats.length - evilCount;
 
-  // Spirit of Ivory live cap guard (max 1 extra evil beyond base setup)
+  // Spirit of Ivory live cap guard (max 1 extra non-Traveller evil beyond base setup)
   const nonTravTotal = state.seats.filter((s) => !s.isTraveller).length || state.seats.length;
+  const nonTravEvilCount = state.seats.filter((s) => !s.isTraveller && s.alignment === 'evil').length;
   const baseDist = getBaseDistribution(nonTravTotal);
   const spiritOfIvoryCapped =
     state.activeFabledIds.includes('spiritofivory') &&
     nonTravTotal >= 5 &&
-    evilCount >= baseDist.minion + baseDist.demon + 1;
+    nonTravEvilCount >= baseDist.minion + baseDist.demon + 1;
 
   // Mayor + Travellers Final 3 nuance
   const hasAliveMayor = state.seats.some(
@@ -182,7 +183,12 @@ export function TownSquareRing({
     dispatch({ type: 'ASSIGN_MARIONETTE', seatIndex: pick });
   };
 
-  const nameMaxWidth = state.seats.length >= 15 ? 'max-w-[70px]' : 'max-w-[88px]';
+  const nameMaxWidth =
+    state.seats.length >= 15
+      ? 'max-w-[68px]'
+      : dims.width < 440
+        ? 'max-w-[74px]'
+        : 'max-w-[88px]';
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -316,7 +322,7 @@ export function TownSquareRing({
         {/* Center Live Telemetry Hub (z-30 so orbiting reminder chips never block Phase/Bluffs controls) */}
         <div
           style={{ left: layout.centerX, top: layout.centerY }}
-          className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center text-center gap-1.5 z-30 max-w-[144px] sm:max-w-[230px]"
+          className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center text-center gap-1 sm:gap-1.5 z-30 max-w-[136px] sm:max-w-[230px]"
         >
           <button
             type="button"
@@ -448,7 +454,7 @@ export function TownSquareRing({
               {seat.reminders.length > 0 && (
                 <div
                   style={{ left: pos.innerX, top: pos.innerY }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-wrap justify-center gap-1 max-w-[84px] pointer-events-auto"
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-[25] flex flex-wrap justify-center gap-1 max-w-[80px] pointer-events-auto"
                 >
                   {seat.reminders.map((rem) => (
                     <button

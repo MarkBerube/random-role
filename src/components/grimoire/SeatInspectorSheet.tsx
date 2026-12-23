@@ -100,6 +100,7 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
   return (
     <ModalSheet
       open={seatIndex !== null}
+      zIndexClass="z-[70]"
       onClose={() => {
         setRolePickerOpen(null);
         setSwapPickerOpen(false);

@@ -91,6 +91,7 @@ export function HomeScreen() {
               type="button"
               onClick={() => {
                 setImportError('');
+                setImportWarning('');
                 setImportOpen(true);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm text-[#ABA293] hover:text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
@@ -364,6 +365,7 @@ export function HomeScreen() {
         onClose={() => {
           setImportOpen(false);
           setImportError('');
+          setImportWarning('');
         }}
         title="Import BotC Script JSON"
       >

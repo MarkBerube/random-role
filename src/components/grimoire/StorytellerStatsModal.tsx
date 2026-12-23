@@ -87,11 +87,12 @@ export function StorytellerStatsModal({
     (s) => s.characterId === 'scarletwoman' && !s.isDead && !isSeatDroisoned(s)
   );
   const nonTravTotal = seats.filter((s) => !s.isTraveller).length || seats.length;
+  const nonTravEvil = seats.filter((s) => !s.isTraveller && s.alignment === 'evil').length;
   const baseDist = getBaseDistribution(nonTravTotal);
   const spiritOfIvoryCapped =
     state.activeFabledIds.includes('spiritofivory') &&
     nonTravTotal >= 5 &&
-    evilTotal >= baseDist.minion + baseDist.demon + 1;
+    nonTravEvil >= baseDist.minion + baseDist.demon + 1;
 
   // Droisoned & Disguised seats
   const impairedSeats = seats.filter(
@@ -129,10 +130,13 @@ export function StorytellerStatsModal({
   const firstDone = firstSteps.filter((s) => state.checkedNightIds.includes(`first:${s.id}`)).length;
   const otherDone = otherSteps.filter((s) => state.checkedNightIds.includes(`other:${s.id}`)).length;
 
-  // Nominations & Executions summary
-  const todayNoms = state.nominations.filter((n) => n.day === state.dayNumber);
+  // Nominations & Executions summary (on Night 2+, reference the Day that just ended = dayNumber - 1)
+  const activityDay =
+    state.dayPhase === 'night' && state.dayNumber > 1 ? state.dayNumber - 1 : state.dayNumber;
+  const todayNoms = state.nominations.filter((n) => n.day === activityDay);
   const executedSeat =
     state.executedTodayIndex !== null ? seats[state.executedTodayIndex] : undefined;
+  const anyDeadSpentToken = deadSeats.some((s) => !s.hasGhostVote);
 
   return (
     <ModalSheet
@@ -197,12 +201,16 @@ export function StorytellerStatsModal({
                   {firstDone}/{firstSteps.length}
                 </strong>
               </div>
-              <div>
-                Night {Math.max(2, state.dayNumber)}:{' '}
-                <strong className="text-[#4B8BF5]">
-                  {otherDone}/{otherSteps.length}
-                </strong>
-              </div>
+              {state.dayNumber >= 2 ? (
+                <div>
+                  Night {state.dayNumber}:{' '}
+                  <strong className="text-[#4B8BF5]">
+                    {otherDone}/{otherSteps.length}
+                  </strong>
+                </div>
+              ) : (
+                <div className="text-[#ABA293]">Other Nights: upcoming</div>
+              )}
             </div>
           </div>
         </div>
@@ -214,7 +222,7 @@ export function StorytellerStatsModal({
               <Flame className="w-4 h-4" />
               <span>Ghost Votes Tracker ({deadWithGhostVote.length} available)</span>
             </h3>
-            {deadSpentGhostVote.length > 0 && (
+            {anyDeadSpentToken && (
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'RESTORE_ALL_GHOST_VOTES' })}
@@ -247,19 +255,28 @@ export function StorytellerStatsModal({
                   <div className="flex flex-wrap gap-1.5">
                     {deadWithGhostVote.map((s) => {
                       const banshee = isEmpoweredBanshee(s);
+                      const freeViaAbility = hasAliveVoudon || banshee;
                       return (
                         <button
                           key={s.index}
                           type="button"
+                          disabled={freeViaAbility}
                           onClick={() => dispatch({ type: 'TOGGLE_GHOST_VOTE', seatIndex: s.index })}
-                          title="Tap to mark ghost vote spent"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0E0D12] border border-[#C8A253]/50 text-xs text-[#F2EAD8] hover:border-[#E02847]"
+                          title={
+                            freeViaAbility
+                              ? 'Voting is free while Voudon / empowered Banshee is active'
+                              : 'Tap to mark ghost vote spent'
+                          }
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0E0D12] border border-[#C8A253]/50 text-xs text-[#F2EAD8] hover:border-[#E02847] disabled:cursor-default disabled:hover:border-[#C8A253]/50"
                         >
                           <Flame className="w-3 h-3 text-[#C8A253]" />
                           <span>
                             #{s.index + 1} {s.name}
                           </span>
                           {banshee && <span className="text-[10px] text-[#4B8BF5] font-bold">×2 Free</span>}
+                          {hasAliveVoudon && !banshee && (
+                            <span className="text-[10px] text-[#9B6BFF] font-bold">Voudon Free</span>
+                          )}
                         </button>
                       );
                     })}
@@ -433,18 +450,26 @@ export function StorytellerStatsModal({
           <section className="rounded-xl bg-[#181620] border border-[#C8A253]/20 p-3.5 space-y-2">
             <h3 className="text-xs font-bold text-[#C8A253] flex items-center gap-1.5">
               <Gavel className="w-3.5 h-3.5" />
-              <span>Day {state.dayNumber} Activity &amp; Bluffs</span>
+              <span>
+                {state.dayPhase === 'night' && state.dayNumber > 1
+                  ? `Day ${activityDay} Summary & Bluffs (Night ${state.dayNumber})`
+                  : `Day ${state.dayNumber} Activity & Bluffs`}
+              </span>
             </h3>
             <div className="text-xs text-[#ABA293] space-y-1.5 tabular-nums">
               <div>
-                <strong className="text-[#F2EAD8]">Executed today:</strong>{' '}
+                <strong className="text-[#F2EAD8]">
+                  {state.dayPhase === 'night' && state.dayNumber > 1
+                    ? `Executed Day ${activityDay}:`
+                    : 'Executed today:'}
+                </strong>{' '}
                 {executedSeat
                   ? `#${executedSeat.index + 1} ${executedSeat.name} (${state.executedDiedToday ? 'Died' : 'Survived'})`
                   : 'None yet'}
               </div>
               <div>
                 <strong className="text-[#F2EAD8]">Nominations:</strong>{' '}
-                {todayNoms.length} today · {state.nominations.length} total
+                {todayNoms.length} on Day {activityDay} · {state.nominations.length} total
               </div>
               <div>
                 <strong className="text-[#F2EAD8]">Demon Bluffs:</strong>{' '}

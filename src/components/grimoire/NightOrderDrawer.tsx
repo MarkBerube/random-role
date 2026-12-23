@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Crosshair, Eye, Info, RotateCcw } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
 import { resolveCharacter } from '../../data/catalog';
+import { getBaseDistribution } from '../../engine/distribution';
 import { buildNightSteps } from '../../engine/nightOrder';
 import { useGame } from '../../state/GameContext';
 import { isSeatDroisoned } from '../../state/gameReducer';
@@ -14,8 +15,101 @@ interface NightOrderDrawerProps {
   onLaunchFlashCard: (payload: FlashCardPayload) => void;
 }
 
-const MULTI_PICK_2 = new Set(['fortuneteller', 'innkeeper', 'shabaloth', 'seamstress', 'harpy', 'chambermaid']);
+const MULTI_PICK_2 = new Set([
+  'fortuneteller',
+  'innkeeper',
+  'shabaloth',
+  'seamstress',
+  'harpy',
+  'chambermaid',
+  'barber',
+]);
 const MULTI_PICK_3 = new Set(['alhadikhia', 'po']);
+const EXACT_MULTI_PICK = new Set([
+  'fortuneteller',
+  'innkeeper',
+  'shabaloth',
+  'seamstress',
+  'harpy',
+  'chambermaid',
+  'barber',
+  'alhadikhia',
+]);
+const ALIVE_ONLY_PICKERS = new Set([
+  'sailor',
+  'chambermaid',
+  'devilsadvocate',
+  'snakecharmer',
+  'huntsman',
+  'lycanthrope',
+  'harlot',
+]);
+const NON_PLAYER_PICK_DEMONS = new Set([
+  'ojo',
+  'leviathan',
+  'riot',
+  'yaggababble',
+  'legion',
+]);
+const PLAYER_PICKING_ROLES = new Set([
+  // TB
+  'poisoner',
+  'monk',
+  'fortuneteller',
+  'butler',
+  'imp',
+  // BMR
+  'sailor',
+  'innkeeper',
+  'gambler',
+  'exorcist',
+  'professor',
+  'chambermaid',
+  'devilsadvocate',
+  'assassin',
+  'godfather',
+  'zombuul',
+  'pukka',
+  'shabaloth',
+  'po',
+  'lunatic',
+  // S&V
+  'snakecharmer',
+  'dreamer',
+  'seamstress',
+  'witch',
+  'cerenovus',
+  'pithag',
+  'fanggu',
+  'vigormortis',
+  'nodashii',
+  'vortox',
+  'barber',
+  // Carousel & Travellers
+  'acrobat',
+  'balloonist',
+  'cultleader',
+  'huntsman',
+  'lycanthrope',
+  'nightwatchman',
+  'pixie',
+  'preacher',
+  'villageidiot',
+  'fearmonger',
+  'harpy',
+  'summoner',
+  'widow',
+  'alhadikhia',
+  'kazali',
+  'lilmonsta',
+  'lleech',
+  'lordoftyphon',
+  'barista',
+  'bonecollector',
+  'bureaucrat',
+  'harlot',
+  'thief',
+]);
 
 export function NightOrderDrawer({
   open,
@@ -36,6 +130,8 @@ export function NightOrderDrawer({
 
   const customChars = state.activeScript?.customCharacters ?? [];
   const fabledAndLoric = [...state.activeFabledIds, ...state.activeLoricIds];
+  const nominationDay =
+    state.dayPhase === 'night' ? Math.max(1, state.dayNumber - 1) : state.dayNumber;
 
   const firstSteps = buildNightSteps(
     'first',
@@ -64,6 +160,7 @@ export function NightOrderDrawer({
     {
       hasLilMonsta: state.hasLilMonsta,
       dayNumber: Math.max(2, state.dayNumber),
+      nominationDay,
       startingOutsiderCount: state.startingOutsiderCount,
       nominations: state.nominations,
       executedTodayIndex: state.executedTodayIndex,
@@ -79,6 +176,16 @@ export function NightOrderDrawer({
     state.checkedNightIds.includes(`other:${s.id}`)
   ).length;
   const activeDoneCount = nightTab === 'first' ? firstDoneCount : otherDoneCount;
+
+  const resolveEffectiveRoleForLunatic = (stepId: string) => {
+    if (stepId !== 'lunatic') return { effectiveId: stepId, char: resolveCharacter(stepId, customChars) };
+    const lunaticSeat = state.seats.find((s) => s.characterId === 'lunatic');
+    const perceivedId = lunaticSeat?.perceivedCharacterId;
+    if (perceivedId) {
+      return { effectiveId: perceivedId, char: resolveCharacter(perceivedId, customChars) };
+    }
+    return { effectiveId: stepId, char: resolveCharacter(stepId, customChars) };
+  };
 
   const launchStepCard = (stepId: string, title: string) => {
     const magicianSeats = state.seats.filter(
@@ -119,31 +226,69 @@ export function NightOrderDrawer({
       });
       return;
     }
+
+    // Never expose "Lunatic" on a card shown to the Lunatic — show their perceived Demon instead!
+    const { effectiveId, char } = resolveEffectiveRoleForLunatic(stepId);
     onLaunchFlashCard({
       preset: 'make_choice',
-      headline: title,
+      headline: stepId === 'lunatic' && char ? char.name : title,
       subtext: 'Make your choice / Night action',
-      characterIds: [stepId],
+      characterIds: [effectiveId],
     });
   };
 
   const launchTargetPicker = (stepId: string, team?: string) => {
-    const pickerMax = MULTI_PICK_3.has(stepId) ? 3 : MULTI_PICK_2.has(stepId) ? 2 : 1;
-    const isDemonKill = team === 'demon' && nightTab === 'other';
-    const headline = isDemonKill
-      ? pickerMax > 1
-        ? `Choose up to ${pickerMax} players tonight`
-        : 'Choose who dies tonight'
-      : pickerMax > 1
-        ? `Choose ${pickerMax} players`
-        : 'Choose a player';
+    const { effectiveId, char } = resolveEffectiveRoleForLunatic(stepId);
+    const effectiveTeam = char?.team ?? team;
+
+    const nonTravCount = state.seats.filter((s) => !s.isTraveller).length || state.seats.length;
+    const kazaliMinions = Math.max(1, Math.min(3, getBaseDistribution(nonTravCount).minion));
+
+    let pickerMax = 1;
+    if (effectiveId === 'kazali' && nightTab === 'first') {
+      pickerMax = kazaliMinions;
+    } else if (MULTI_PICK_3.has(effectiveId)) {
+      pickerMax = 3;
+    } else if (MULTI_PICK_2.has(effectiveId)) {
+      pickerMax = 2;
+    }
+
+    const pickerExact =
+      EXACT_MULTI_PICK.has(effectiveId) ||
+      (effectiveId === 'kazali' && nightTab === 'first' && pickerMax > 1);
+    const pickerAliveOnly = ALIVE_ONLY_PICKERS.has(effectiveId);
+
+    let headline = 'Choose a player';
+    if (effectiveId === 'lilmonsta') {
+      headline = "Choose who babysits Lil' Monsta";
+    } else if (effectiveId === 'kazali' && nightTab === 'first') {
+      headline = `Choose ${pickerMax} player${pickerMax === 1 ? '' : 's'} to become Minions`;
+    } else if (effectiveTeam === 'demon' && nightTab === 'other' && !NON_PLAYER_PICK_DEMONS.has(effectiveId)) {
+      headline =
+        pickerMax > 1
+          ? pickerExact
+            ? `Choose ${pickerMax} players tonight`
+            : `Choose up to ${pickerMax} players tonight`
+          : 'Choose who dies tonight';
+    } else if (pickerMax > 1) {
+      headline = pickerExact ? `Choose ${pickerMax} players` : `Choose up to ${pickerMax} players`;
+    }
 
     onLaunchFlashCard({
       preset: 'pick_player',
       headline,
       pickerMax,
+      pickerExact,
+      pickerAliveOnly,
       pickerSourceCharacterId: stepId,
     });
+  };
+
+  const shouldShowPickButton = (stepId: string, isMeta?: boolean): boolean => {
+    if (isMeta || state.seats.length === 0) return false;
+    const { effectiveId } = resolveEffectiveRoleForLunatic(stepId);
+    if (NON_PLAYER_PICK_DEMONS.has(effectiveId)) return false;
+    return PLAYER_PICKING_ROLES.has(effectiveId);
   };
 
   return (
@@ -260,7 +405,7 @@ export function NightOrderDrawer({
 
                     {step.id !== 'dusk' && step.id !== 'dawn' && (
                       <div className="flex items-center gap-1.5">
-                        {!step.isMeta && state.seats.length > 0 && (
+                        {shouldShowPickButton(step.id, step.isMeta) && (
                           <button
                             type="button"
                             aria-label={`Pick target for ${step.title}`}

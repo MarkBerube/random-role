@@ -255,13 +255,20 @@ export function autoBuildBalancedBag(
   }
 
   // Choose Demon(s), preferring Demons that don't conflict with forced roles
+  // (also avoid 0-Minion Demons when Minions are explicitly forced, if another Demon exists)
+  const forcedMinionsEarly = Array.from(forced).filter((id) => poolByTeam.minion.includes(id));
+  const zeroMinionDemons = new Set(['legion', 'kazali', 'lordoftyphon']);
   let chosenDemons: string[] = [];
   const forcedDemons = Array.from(forced).filter((id) => poolByTeam.demon.includes(id));
   if (forcedDemons.length > 0) {
     chosenDemons = forcedDemons.slice(0, 1);
   } else if (poolByTeam.demon.length > 0) {
-    const nonConflictingDemons = poolByTeam.demon.filter((d) => !conflictsWithAny(d, forced));
-    const demonPool = nonConflictingDemons.length > 0 ? nonConflictingDemons : poolByTeam.demon;
+    let demonPool = poolByTeam.demon.filter((d) => !conflictsWithAny(d, forced));
+    if (forcedMinionsEarly.length > 0) {
+      const withMinions = demonPool.filter((d) => !zeroMinionDemons.has(d));
+      if (withMinions.length > 0) demonPool = withMinions;
+    }
+    if (demonPool.length === 0) demonPool = poolByTeam.demon;
     chosenDemons = secureShuffle(demonPool).slice(0, 1);
   }
   const demonId = chosenDemons[0];
@@ -444,6 +451,10 @@ export function autoBuildBalancedBag(
     poolByTeam.outsider.length,
     clampedCount - targetDemons - chosenMinions.length
   );
+  // Ensure explicitly forced Outsiders fit when script capacity permits
+  if (!hasXaan && forcedOutsiders.length > targetOutsiders) {
+    targetOutsiders = Math.min(maxOutsiders, forcedOutsiders.length);
+  }
   targetOutsiders = Math.max(0, Math.min(targetOutsiders, maxOutsiders));
 
   const chosenOutsiders: string[] = [...forcedOutsiders.slice(0, targetOutsiders)];
@@ -504,7 +515,12 @@ export function autoBuildBalancedBag(
     poolByTeam.outsider.includes('damsel') &&
     !chosenOutsiders.includes('damsel')
   ) {
-    if (targetOutsiders === 0 && chosenTownsfolk.length > 1) {
+    const needsExtraOutsiderSlot =
+      targetOutsiders === 0 ||
+      (chosenOutsiders.length >= targetOutsiders &&
+        chosenOutsiders.every((id) => forced.has(id)) &&
+        targetOutsiders < maxOutsiders);
+    if (needsExtraOutsiderSlot && chosenTownsfolk.length > 1) {
       const idx =
         chosenTownsfolk.findIndex((id) => !protectedTownsfolk.has(id) && !forced.has(id)) >= 0
           ? chosenTownsfolk.findIndex((id) => !protectedTownsfolk.has(id) && !forced.has(id))
@@ -514,7 +530,6 @@ export function autoBuildBalancedBag(
         targetOutsiders += 1;
         targetTownsfolk -= 1;
         if (hasXaan) {
-          // Keep Xaan note synced with actual Outsider count
           const xIdx = appliedNotes.findIndex((n) => n.startsWith('Xaan:'));
           if (xIdx >= 0) {
             appliedNotes[xIdx] = `Xaan: ${targetOutsiders} Outsider${targetOutsiders === 1 ? '' : 's'} in play (all Townsfolk poisoned on Night ${targetOutsiders}).`;
@@ -523,14 +538,21 @@ export function autoBuildBalancedBag(
       }
     }
     if (targetOutsiders > 0) {
+      let placedDamsel = false;
       if (chosenOutsiders.length >= targetOutsiders) {
         const rep = chosenOutsiders.findIndex((id) => !forced.has(id));
-        if (rep >= 0) chosenOutsiders[rep] = 'damsel';
+        if (rep >= 0) {
+          chosenOutsiders[rep] = 'damsel';
+          placedDamsel = true;
+        }
       } else {
         chosenOutsiders.unshift('damsel');
+        placedDamsel = true;
       }
-      activeSetForConflicts.add('damsel');
-      appliedNotes.push('Huntsman: included Damsel.');
+      if (placedDamsel) {
+        activeSetForConflicts.add('damsel');
+        appliedNotes.push('Huntsman: included Damsel.');
+      }
     }
   }
 
@@ -547,13 +569,26 @@ export function autoBuildBalancedBag(
         (id) => id !== 'choirboy' && id !== 'huntsman' && !forced.has(id)
       );
     }
-    if (replaceIdx === -1) {
-      replaceIdx = chosenTownsfolk.findIndex((id) => id !== 'choirboy');
-    }
     if (replaceIdx >= 0) {
       chosenTownsfolk[replaceIdx] = 'king';
       activeSetForConflicts.add('king');
       appliedNotes.push('Choirboy: included King.');
+    } else if (!forced.has('choirboy')) {
+      // No safe slot for King (e.g., Huntsman occupies the only other Townsfolk slot): swap Choirboy out
+      const cbIdx = chosenTownsfolk.indexOf('choirboy');
+      const alt = secureShuffle(
+        eligibleTownsfolkPool.filter(
+          (id) =>
+            !chosenTownsfolk.includes(id) &&
+            id !== 'choirboy' &&
+            id !== 'huntsman' &&
+            !conflictsWithAny(id, activeSetForConflicts)
+        )
+      )[0];
+      if (cbIdx >= 0 && alt) {
+        chosenTownsfolk[cbIdx] = alt;
+        activeSetForConflicts.add(alt);
+      }
     }
   }
 
@@ -727,7 +762,8 @@ export function buildDrawDeck(
   substitutions: SubstitutionConfig,
   scriptCharacterIds: string[],
   customChars: Character[] = [],
-  excludeIds: string[] = []
+  excludeIds: string[] = [],
+  allowDuplicates = false
 ): { deck: DrawToken[]; hasMarionetteInBag: boolean; hasLordOfTyphon: boolean } {
   const tokens: DrawToken[] = [];
   let hasMarionetteInBag = false;
@@ -755,7 +791,9 @@ export function buildDrawDeck(
 
       if (entry.characterId === 'marionette') {
         hasMarionetteInBag = true;
-        // Mirror physical box: put an extra not-in-play Good token into the bag
+        // Mirror physical box: put an extra not-in-play Good token (preferring Townsfolk to avoid skewing Outsider counts!)
+        const isEligibleTownsfolk = (id: string) =>
+          id !== 'atheist' && resolveCharacter(id, customChars)?.team === 'townsfolk';
         const isEligibleGood = (id: string) => {
           const c = resolveCharacter(id, customChars);
           return (
@@ -767,7 +805,9 @@ export function buildDrawDeck(
           );
         };
         const extraGood =
+          secureShuffle(scriptCharacterIds.filter((id) => !usedIds.has(id) && isEligibleTownsfolk(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => !usedIds.has(id) && isEligibleGood(id)))[0] ??
+          secureShuffle(scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isEligibleTownsfolk(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isEligibleGood(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => isEligibleGood(id)))[0] ??
           'washerwoman';
@@ -789,7 +829,7 @@ export function buildDrawDeck(
           !usedConfiguredDrunkPerceived &&
           substitutions.drunkPerceivedId &&
           substitutions.drunkPerceivedId !== 'atheist' &&
-          !deckShownIds.has(substitutions.drunkPerceivedId)
+          (allowDuplicates || !deckShownIds.has(substitutions.drunkPerceivedId))
         ) {
           shown = substitutions.drunkPerceivedId;
           usedConfiguredDrunkPerceived = true;
@@ -862,7 +902,21 @@ export function findNoDashiiTownsfolkNeighbors(
 ): { noDashiiSeatIndex: number; poisonedSeatIndices: number[] } | null {
   const n = seats.length;
   if (n < 2) return null;
-  const ndSeat = seats.find((s) => s.characterId === 'nodashii');
+  const isDroisoned = (s: Seat) => {
+    const baristaSober = s.reminders.some((r) => {
+      const l = r.label.toLowerCase();
+      return l.includes('sober') && l.includes('healthy');
+    });
+    if (baristaSober) return false;
+    return s.reminders.some((r) => {
+      const l = r.label.toLowerCase();
+      if (l === 'is the drunk' || l === 'is the marionette' || l === 'everyone is drunk') return false;
+      return l.includes('poison') || l.includes('drunk');
+    });
+  };
+  const ndSeat = seats.find(
+    (s) => s.characterId === 'nodashii' && !s.isDead && !isDroisoned(s)
+  );
   if (!ndSeat) return null;
 
   const isTownsfolk = (s: Seat) =>

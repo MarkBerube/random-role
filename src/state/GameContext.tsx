@@ -3,6 +3,7 @@ import type { GameState, ScriptDefinition } from '../types/botc';
 import { createInitialState, gameReducer, type GameAction } from './gameReducer';
 import {
   clearSession,
+  consumePlayerPickerLock,
   loadSavedScripts,
   loadSession,
   saveSavedScripts,
@@ -29,7 +30,15 @@ export function GameProvider({ children, initialStateOverride }: GameProviderPro
   const [state, dispatch] = useReducer(
     gameReducer,
     initialStateOverride,
-    (override) => override ?? loadSession() ?? createInitialState()
+    (override) => {
+      if (override) return override;
+      const loaded = loadSession();
+      const wasPickerLocked = consumePlayerPickerLock();
+      if (loaded && wasPickerLocked && loaded.phase === 'grimoire' && loaded.seats.length > 0) {
+        return { ...loaded, phase: 'unlock' as const };
+      }
+      return loaded ?? createInitialState();
+    }
   );
 
   const [savedScripts, setSavedScripts] = useState<ScriptDefinition[]>(() => loadSavedScripts());

@@ -16,6 +16,28 @@ import { createInitialState } from './gameReducer';
 
 export const SESSION_STORAGE_KEY = 'botc_grimoire_session_v1';
 export const SCRIPTS_STORAGE_KEY = 'botc_saved_scripts_v1';
+export const PICKER_LOCK_KEY = 'botc_picker_locked_v1';
+
+export function setPlayerPickerLock(locked: boolean): void {
+  try {
+    if (locked) getStorage()?.setItem(PICKER_LOCK_KEY, '1');
+    else getStorage()?.removeItem(PICKER_LOCK_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function consumePlayerPickerLock(): boolean {
+  try {
+    const storage = getStorage();
+    if (!storage) return false;
+    const locked = storage.getItem(PICKER_LOCK_KEY) === '1';
+    if (locked) storage.removeItem(PICKER_LOCK_KEY);
+    return locked;
+  } catch {
+    return false;
+  }
+}
 
 const VALID_PHASES = new Set<GamePhase>([
   'home',
@@ -142,6 +164,16 @@ function sanitizeNominations(raw: unknown, seatCount: number): NominationRecord[
     ) {
       continue;
     }
+    const isStorytellerTarget =
+      typeof item.isStorytellerTarget === 'boolean' ? item.isStorytellerTarget : undefined;
+    const nominatorIndex = Math.floor(item.nominatorIndex);
+    const nomineeIndex = Math.floor(item.nomineeIndex);
+    if (nominatorIndex < -1 || nominatorIndex >= seatCount) continue;
+    if (isStorytellerTarget) {
+      if (nomineeIndex !== -1) continue;
+    } else if (nomineeIndex < 0 || nomineeIndex >= seatCount) {
+      continue;
+    }
     const voters = Array.isArray(item.voters)
       ? item.voters.filter(
           (v): v is number =>
@@ -151,18 +183,19 @@ function sanitizeNominations(raw: unknown, seatCount: number): NominationRecord[
     out.push({
       id: typeof item.id === 'string' && item.id ? item.id : `nom_san_${i}`,
       day: Math.max(1, Math.floor(item.day)),
-      nominatorIndex: Math.floor(item.nominatorIndex),
-      nomineeIndex: Math.floor(item.nomineeIndex),
+      nominatorIndex,
+      nomineeIndex,
       voters,
       voteCount: item.voteCount,
       votesNeeded: Math.max(0, Math.floor(item.votesNeeded)),
       isOnTheBlock: Boolean(item.isOnTheBlock),
       demonVoted: typeof item.demonVoted === 'boolean' ? item.demonVoted : undefined,
       minionNominated: typeof item.minionNominated === 'boolean' ? item.minionNominated : undefined,
-      isStorytellerTarget:
-        typeof item.isStorytellerTarget === 'boolean' ? item.isStorytellerTarget : undefined,
+      isStorytellerTarget,
       resolvedByExecution:
         typeof item.resolvedByExecution === 'boolean' ? item.resolvedByExecution : undefined,
+      failedByLegion:
+        typeof item.failedByLegion === 'boolean' ? item.failedByLegion : undefined,
       departedNominatorName:
         typeof item.departedNominatorName === 'string' ? item.departedNominatorName : undefined,
     });
@@ -188,6 +221,7 @@ function sanitizeUndoStack(raw: unknown): GrimoireSnapshot[] {
   for (const item of raw) {
     if (!isPlainObject(item) || !Array.isArray(item.seats)) continue;
     const seats = sanitizeSeats(item.seats);
+    if (seats.length === 0) continue;
     const dayNumber =
       typeof item.dayNumber === 'number' && Number.isFinite(item.dayNumber) && item.dayNumber >= 1
         ? Math.floor(item.dayNumber)
@@ -238,6 +272,50 @@ function sanitizeUndoStack(raw: unknown): GrimoireSnapshot[] {
   return out;
 }
 
+function sanitizeScriptDefinition(raw: unknown): ScriptDefinition | null {
+  if (
+    !isPlainObject(raw) ||
+    typeof raw.id !== 'string' ||
+    typeof raw.name !== 'string' ||
+    !Array.isArray(raw.characterIds)
+  ) {
+    return null;
+  }
+  const characterIds = raw.characterIds.filter((id): id is string => typeof id === 'string');
+  const fabledIds = Array.isArray(raw.fabledIds)
+    ? raw.fabledIds.filter((id): id is string => typeof id === 'string')
+    : undefined;
+  const loricIds = Array.isArray(raw.loricIds)
+    ? raw.loricIds.filter((id): id is string => typeof id === 'string')
+    : undefined;
+  const bootleggerRules = Array.isArray(raw.bootleggerRules)
+    ? raw.bootleggerRules.filter((r): r is string => typeof r === 'string')
+    : undefined;
+  const customCharacters = Array.isArray(raw.customCharacters)
+    ? raw.customCharacters.filter(
+        (c): c is NonNullable<ScriptDefinition['customCharacters']>[number] =>
+          isPlainObject(c) &&
+          typeof c.id === 'string' &&
+          typeof c.name === 'string' &&
+          typeof c.team === 'string' &&
+          typeof c.ability === 'string'
+      )
+    : undefined;
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    description: typeof raw.description === 'string' ? raw.description : '',
+    editionTag: typeof raw.editionTag === 'string' ? raw.editionTag : 'Custom Script',
+    characterIds,
+    fabledIds: fabledIds?.length ? fabledIds : undefined,
+    loricIds: loricIds?.length ? loricIds : undefined,
+    bootleggerRules: bootleggerRules?.length ? bootleggerRules : undefined,
+    customCharacters: customCharacters?.length ? customCharacters : undefined,
+    isBuiltIn: Boolean(raw.isBuiltIn),
+  };
+}
+
 export function sanitizeGameState(raw: unknown): GameState | null {
   if (!isPlainObject(raw)) return null;
   const obj = raw as Partial<GameState>;
@@ -246,18 +324,7 @@ export function sanitizeGameState(raw: unknown): GameState | null {
   if (!Array.isArray(obj.seats) || !Array.isArray(obj.bag)) return null;
 
   const base = createInitialState();
-  const activeScript =
-    isPlainObject(obj.activeScript) &&
-    typeof obj.activeScript.id === 'string' &&
-    typeof obj.activeScript.name === 'string' &&
-    Array.isArray(obj.activeScript.characterIds)
-      ? {
-          ...obj.activeScript,
-          characterIds: obj.activeScript.characterIds.filter(
-            (id): id is string => typeof id === 'string'
-          ),
-        }
-      : null;
+  const activeScript = sanitizeScriptDefinition(obj.activeScript);
 
   const seats = sanitizeSeats(obj.seats);
   const bag = sanitizeBag(obj.bag);
@@ -384,19 +451,8 @@ export function loadSavedScripts(): ScriptDefinition[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter(
-        (s): s is ScriptDefinition =>
-          Boolean(
-            isPlainObject(s) &&
-              typeof s.id === 'string' &&
-              typeof s.name === 'string' &&
-              Array.isArray(s.characterIds)
-          )
-      )
-      .map((s) => ({
-        ...s,
-        characterIds: s.characterIds.filter((id): id is string => typeof id === 'string'),
-      }));
+      .map((s) => sanitizeScriptDefinition(s))
+      .filter((s): s is ScriptDefinition => s !== null);
   } catch {
     return [];
   }

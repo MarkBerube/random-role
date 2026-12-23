@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Check, Crosshair, Eye, Shield, Skull, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Crosshair, Eye, Plus, Shield, Skull, X } from 'lucide-react';
 import type { FlashCardPayload, FlashCardPreset } from '../../types/botc';
 import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
 import { isSeatDroisoned } from '../../state/gameReducer';
+import { setPlayerPickerLock } from '../../state/storage';
 import { CharacterSigil, TEAM_COLORS } from '../icons/CharacterSigil';
 import { HoldToUnlockButton } from '../ui/HoldToUnlockButton';
 import { ModalSheet } from '../ui/ModalSheet';
@@ -32,6 +33,31 @@ const PRESETS: { id: FlashCardPreset; label: string; headline: string }[] = [
 
 const NON_PICKER_PRESETS = new Set<FlashCardPreset>(['use_ability', 'did_nominate', 'did_vote']);
 
+const LETHAL_PICKER_ROLES = new Set([
+  'imp',
+  'zombuul',
+  'pukka',
+  'shabaloth',
+  'po',
+  'fanggu',
+  'vigormortis',
+  'nodashii',
+  'vortox',
+  'lleech',
+  'alhadikhia',
+  'kazali',
+  'lordoftyphon',
+  'assassin',
+  'godfather',
+  'gossip',
+  'gambler',
+  'lycanthrope',
+  'moonchild',
+  'grandmother',
+]);
+
+const ORDINALS = ['1st', '2nd', '3rd'];
+
 type TargetPickStage = 'selecting' | 'locked' | 'revealed';
 
 export function FlashCardOverlay({
@@ -52,36 +78,89 @@ export function FlashCardOverlay({
   const [pickerAliveOnly, setPickerAliveOnly] = useState<boolean>(false);
   const [playerPickedIndices, setPlayerPickedIndices] = useState<number[]>([]);
   const [pickStage, setPickStage] = useState<TargetPickStage>('selecting');
-  const [appliedActionNote, setAppliedActionNote] = useState<string>('');
+
+  const pickerDialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
       setShowing(initialPayload ?? null);
       setPlayerPickedIndices([]);
       setPickStage('selecting');
-      setAppliedActionNote('');
       if (initialPayload?.preset === 'pick_player') {
         setPickerMax(initialPayload.pickerMax ?? 1);
         setPickerAliveOnly(Boolean(initialPayload.pickerAliveOnly));
       }
     } else {
-      // Clear draft selections on close so stale data never bleeds into a later card
+      // Clear showing + all draft selections immediately on close so zero stale cards/picks bleed across opens
+      setShowing(null);
       setCustomText('');
       setPickedCharIds([]);
       setPickedSeatIndices([]);
       setPlayerPickedIndices([]);
       setPickStage('selecting');
-      setAppliedActionNote('');
+      setPickerMax(1);
+      setPickerAliveOnly(false);
     }
   }, [open, initialPayload]);
+
+  // Persist reload-lock flag whenever the device is handed to a player on selecting/locked screens
+  const isPlayerHoldingDevice =
+    open &&
+    showing?.preset === 'pick_player' &&
+    (pickStage === 'selecting' || pickStage === 'locked');
+
+  useEffect(() => {
+    setPlayerPickerLock(isPlayerHoldingDevice);
+    return () => {
+      setPlayerPickerLock(false);
+    };
+  }, [isPlayerHoldingDevice]);
+
+  // Trap keyboard Tab focus inside selecting/locked dialogs so players cannot tab into Grimoire behind overlay
+  useEffect(() => {
+    if (!isPlayerHoldingDevice) return;
+    const container = pickerDialogRef.current;
+    const getFocusable = () => {
+      if (!container) return [] as HTMLElement[];
+      return Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+    };
+    const first = getFocusable()[0];
+    first?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const items = getFocusable();
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const active = document.activeElement as HTMLElement | null;
+      const idx = active ? items.indexOf(active) : -1;
+      if (e.shiftKey) {
+        if (idx <= 0) {
+          e.preventDefault();
+          items[items.length - 1].focus();
+        }
+      } else if (idx === -1 || idx >= items.length - 1) {
+        e.preventDefault();
+        items[0].focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isPlayerHoldingDevice, pickStage]);
 
   // Dismiss non-interactive full-screen silent display on Escape (never bypass player lock screen!)
   useEffect(() => {
     if (!open || !showing || showing.preset === 'pick_player') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        setShowing(null);
         if (initialPayload) onClose();
-        else setShowing(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -137,20 +216,23 @@ export function FlashCardOverlay({
   };
 
   const exitShowing = () => {
+    setPlayerPickerLock(false);
+    setShowing(null);
     setPlayerPickedIndices([]);
     setPickStage('selecting');
-    setAppliedActionNote('');
     if (initialPayload) onClose();
-    else setShowing(null);
   };
 
   // Interactive Spoiler-Free Silent Player Target Picker Mode
   if (showing && showing.preset === 'pick_player') {
     const maxPicks = Math.max(1, Math.min(3, showing.pickerMax ?? pickerMax));
+    const exactPicks = Boolean(showing.pickerExact) && maxPicks > 1;
     const aliveOnly = showing.pickerAliveOnly ?? pickerAliveOnly;
     const sourceChar = showing.pickerSourceCharacterId
       ? resolveCharacter(showing.pickerSourceCharacterId, customChars)
       : undefined;
+    const isLethalRole =
+      !sourceChar || LETHAL_PICKER_ROLES.has(sourceChar.id);
 
     const togglePlayerTarget = (seatIdx: number) => {
       setPlayerPickedIndices((prev) => {
@@ -161,13 +243,18 @@ export function FlashCardOverlay({
       });
     };
 
+    const canConfirm = exactPicks
+      ? playerPickedIndices.length === maxPicks
+      : playerPickedIndices.length >= 1;
+
     if (pickStage === 'selecting') {
       return (
         <div
+          ref={pickerDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Silent player target picker"
-          className="fixed inset-0 z-50 bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-between p-6 select-none overflow-y-auto"
+          className="fixed inset-0 z-[60] bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-between p-6 select-none overflow-y-auto"
         >
           <div className="w-full max-w-xl text-center space-y-2 pt-2">
             <p className="text-xs uppercase tracking-widest text-[#C8A253]">
@@ -177,14 +264,21 @@ export function FlashCardOverlay({
               {showing.headline || 'Choose a player'}
             </h1>
             <p className="text-sm text-[#ABA293] tabular-nums">
-              Tap {maxPicks === 1 ? '1 player' : `up to ${maxPicks} players`} ({playerPickedIndices.length} / {maxPicks} selected)
+              Tap{' '}
+              {maxPicks === 1
+                ? '1 player'
+                : exactPicks
+                  ? `${maxPicks} players (in order)`
+                  : `up to ${maxPicks} players`}{' '}
+              ({playerPickedIndices.length} / {maxPicks} selected)
             </p>
           </div>
 
           <div className="w-full max-w-xl grid grid-cols-2 sm:grid-cols-3 gap-2.5 my-6">
             {state.seats.map((s) => {
               const disabled = aliveOnly && s.isDead;
-              const selected = playerPickedIndices.includes(s.index);
+              const pickOrderIdx = playerPickedIndices.indexOf(s.index);
+              const selected = pickOrderIdx >= 0;
               return (
                 <button
                   key={s.index}
@@ -208,7 +302,14 @@ export function FlashCardOverlay({
                       </div>
                     )}
                   </div>
-                  {selected && <Check className="w-5 h-5 shrink-0" />}
+                  {selected &&
+                    (maxPicks > 1 ? (
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#0E0D12]/20 text-xs font-extrabold shrink-0">
+                        {ORDINALS[pickOrderIdx] ?? `#${pickOrderIdx + 1}`}
+                      </span>
+                    ) : (
+                      <Check className="w-5 h-5 shrink-0" />
+                    ))}
                 </button>
               );
             })}
@@ -217,7 +318,7 @@ export function FlashCardOverlay({
           <div className="w-full max-w-xl space-y-2.5 pb-2">
             <button
               type="button"
-              disabled={playerPickedIndices.length === 0}
+              disabled={!canConfirm}
               onClick={() => setPickStage('locked')}
               className="w-full py-4 px-6 rounded-2xl bg-[#F2EAD8] text-[#0E0D12] font-bold text-base disabled:opacity-35 hover:bg-white transition-colors"
             >
@@ -225,7 +326,10 @@ export function FlashCardOverlay({
             </button>
             <button
               type="button"
-              onClick={() => setPickStage('locked')}
+              onClick={() => {
+                setPlayerPickedIndices([]);
+                setPickStage('locked');
+              }}
               className="w-full py-2.5 text-xs text-[#ABA293] hover:text-[#F2EAD8]"
             >
               Skip / Choose No One &amp; Return Device
@@ -238,10 +342,11 @@ export function FlashCardOverlay({
     if (pickStage === 'locked') {
       return (
         <div
+          ref={pickerDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Return device to Storyteller"
-          className="fixed inset-0 z-50 bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-center p-6 text-center select-none"
+          className="fixed inset-0 z-[60] bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-center p-6 text-center select-none"
         >
           <div className="max-w-md w-full space-y-6">
             <div className="w-16 h-16 rounded-full mx-auto bg-[#181620] border-2 border-[#C8A253]/60 flex items-center justify-center">
@@ -255,20 +360,12 @@ export function FlashCardOverlay({
                 Hand the device back to the Storyteller before viewing the choice.
               </p>
             </div>
-            {state.gmPin.length === 4 ? (
-              <HoldToUnlockButton
-                pin={state.gmPin}
-                onUnlock={() => setPickStage('revealed')}
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setPickStage('revealed')}
-                className="w-full py-4 px-6 rounded-2xl bg-[#C8A253] text-[#0E0D12] font-bold text-base hover:bg-[#d8b464]"
-              >
-                Storyteller: View Selection
-              </button>
-            )}
+            <HoldToUnlockButton
+              pin={state.gmPin}
+              holdDurationMs={1000}
+              label="Hold to View Selection"
+              onUnlock={() => setPickStage('revealed')}
+            />
           </div>
         </div>
       );
@@ -279,12 +376,20 @@ export function FlashCardOverlay({
       .map((idx) => state.seats[idx])
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
+    // Role-specific reminder suggestions (deduplicated)
+    const suggestedReminders: string[] = sourceChar
+      ? Array.from(new Set([...sourceChar.reminders, ...(sourceChar.remindersGlobal ?? [])]))
+      : ['Dead'];
+    if (isLethalRole && !suggestedReminders.some((r) => r.toLowerCase() === 'dead')) {
+      suggestedReminders.unshift('Dead');
+    }
+
     return (
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Storyteller target selection result"
-        className="fixed inset-0 z-50 bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-center p-6 text-center select-none overflow-y-auto"
+        className="fixed inset-0 z-[60] bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-center p-6 text-center select-none overflow-y-auto"
       >
         <div className="max-w-lg w-full space-y-6">
           <div className="space-y-1">
@@ -302,19 +407,26 @@ export function FlashCardOverlay({
             </div>
           ) : (
             <div className="space-y-3">
-              {chosenSeats.map((s) => {
+              {chosenSeats.map((s, orderIdx) => {
                 const targetChar = resolveCharacter(s.characterId, customChars);
                 return (
                   <div
                     key={s.index}
                     className="rounded-2xl bg-[#181620] border-2 border-[#C8A253] p-4 space-y-3 text-left"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-display text-xl font-bold text-[#F2EAD8]">
-                          #{s.index + 1} {s.name}
+                        <div className="font-display text-xl font-bold text-[#F2EAD8] flex items-center gap-2">
+                          {chosenSeats.length > 1 && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#C8A253]/20 border border-[#C8A253]/50 text-xs text-[#C8A253]">
+                              {ORDINALS[orderIdx] ?? `#${orderIdx + 1}`}
+                            </span>
+                          )}
+                          <span>
+                            #{s.index + 1} {s.name}
+                          </span>
                         </div>
-                        <div className="text-xs text-[#ABA293]">
+                        <div className="text-xs text-[#ABA293] mt-0.5">
                           {targetChar?.name ?? s.characterId} ·{' '}
                           <span className={s.alignment === 'evil' ? 'text-[#E02847]' : 'text-[#4B8BF5]'}>
                             {s.alignment === 'evil' ? 'Evil' : 'Good'}
@@ -324,31 +436,70 @@ export function FlashCardOverlay({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          dispatch({
-                            type: 'ADD_REMINDER',
-                            seatIndex: s.index,
-                            label: 'Dead',
-                            sourceCharacterId: showing.pickerSourceCharacterId,
-                          });
-                          setAppliedActionNote(`Added "Dead" reminder to #${s.index + 1} ${s.name}.`);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#2A1118] border border-[#E02847]/60 text-xs font-semibold text-[#F2EAD8] inline-flex items-center gap-1 hover:bg-[#E02847]/25"
-                      >
-                        <Skull className="w-3.5 h-3.5 text-[#E02847]" />
-                        <span>+ Dead Reminder</span>
-                      </button>
+                    {/* Show existing reminders on the target seat so ST doesn't miss Safe / Red Herring / Poisoned */}
+                    {s.reminders.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {s.reminders.map((r) => (
+                          <span
+                            key={r.id}
+                            className="px-2 py-0.5 rounded-full bg-[#241B2F] border border-[#C8A253]/50 text-[11px] text-[#F2EAD8]"
+                          >
+                            {r.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-                      {!s.isDead && (
+                    <div className="flex flex-wrap gap-2">
+                      {suggestedReminders.slice(0, 4).map((label) => {
+                        const alreadyAttached = s.reminders.some(
+                          (r) =>
+                            r.label.toLowerCase() === label.toLowerCase() &&
+                            (!showing.pickerSourceCharacterId ||
+                              r.sourceCharacterId === showing.pickerSourceCharacterId)
+                        );
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            disabled={alreadyAttached}
+                            onClick={() =>
+                              dispatch({
+                                type: 'ADD_REMINDER',
+                                seatIndex: s.index,
+                                label,
+                                sourceCharacterId: showing.pickerSourceCharacterId,
+                              })
+                            }
+                            className={[
+                              'px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors',
+                              alreadyAttached
+                                ? 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B] cursor-default'
+                                : label.toLowerCase() === 'dead'
+                                  ? 'bg-[#2A1118] border-[#E02847]/60 text-[#F2EAD8] hover:bg-[#E02847]/25'
+                                  : 'bg-[#221F2D] border-[#C8A253]/50 text-[#F2EAD8] hover:border-[#C8A253]',
+                            ].join(' ')}
+                          >
+                            {alreadyAttached ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : label.toLowerCase() === 'dead' ? (
+                              <Skull className="w-3.5 h-3.5 text-[#E02847]" />
+                            ) : (
+                              <Plus className="w-3.5 h-3.5 text-[#C8A253]" />
+                            )}
+                            <span>
+                              {alreadyAttached ? `${label} Added` : `+ ${label} Reminder`}
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      {!s.isDead && isLethalRole && (
                         <button
                           type="button"
-                          onClick={() => {
-                            dispatch({ type: 'TOGGLE_DEAD', seatIndex: s.index });
-                            setAppliedActionNote(`Marked #${s.index + 1} ${s.name} Dead.`);
-                          }}
+                          onClick={() =>
+                            dispatch({ type: 'TOGGLE_DEAD', seatIndex: s.index })
+                          }
                           className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold inline-flex items-center gap-1"
                         >
                           <Skull className="w-3.5 h-3.5" />
@@ -372,16 +523,12 @@ export function FlashCardOverlay({
             </div>
           )}
 
-          {appliedActionNote && (
-            <p className="text-xs font-semibold text-[#2E9E6B]">{appliedActionNote}</p>
-          )}
-
           <button
             type="button"
             onClick={exitShowing}
             className="w-full py-3.5 px-6 rounded-2xl bg-[#C8A253] text-[#0E0D12] font-bold text-sm hover:bg-[#d8b464]"
           >
-            Done — Return to Grimoire
+            {initialPayload ? 'Done — Return to Grimoire' : 'Done — Back to Flash Cards'}
           </button>
         </div>
       </div>
@@ -396,7 +543,7 @@ export function FlashCardOverlay({
         aria-modal="true"
         aria-label="Storyteller flash card"
         onClick={exitShowing}
-        className="fixed inset-0 z-50 bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-center p-6 text-center cursor-pointer select-none"
+        className="fixed inset-0 z-[60] bg-[#050408] text-[#F2EAD8] flex flex-col items-center justify-center p-6 text-center cursor-pointer select-none"
       >
         <div className="max-w-xl w-full space-y-8">
           <h1 className="font-display text-3xl sm:text-5xl font-bold text-[#F2EAD8] leading-tight">
@@ -472,7 +619,6 @@ export function FlashCardOverlay({
     if (preset === 'pick_player') {
       setPlayerPickedIndices([]);
       setPickStage('selecting');
-      setAppliedActionNote('');
       setShowing({
         preset: 'pick_player',
         headline: customText.trim() || 'Choose who dies tonight',
@@ -568,7 +714,7 @@ export function FlashCardOverlay({
     preset === 'pick_player';
 
   return (
-    <ModalSheet open={open} onClose={onClose} title="Storyteller Night Flash Cards">
+    <ModalSheet open={open} onClose={onClose} title="Storyteller Night Flash Cards" zIndexClass="z-[60]">
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {PRESETS.map((p) => (
@@ -609,7 +755,7 @@ export function FlashCardOverlay({
             {preset === 'pick_player' && (
               <div className="space-y-2.5 rounded-xl bg-[#0E0D12] border border-[#C8A253]/20 p-3">
                 <p className="text-xs text-[#ABA293]">
-                  Shows a full-screen spoiler-free list of player names only (no roles or alignments). After the player taps their target(s), the screen hides until handed back to the Storyteller.
+                  Shows a full-screen spoiler-free list of player names only (no roles or alignments). After the player taps their target(s), the screen locks until handed back to the Storyteller.
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Flame, Gavel, Shield, Skull, Trash2, UserX } from 'lucide-react';
+import { resolveCharacter } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
 import { computeVoteWeight, isSeatDroisoned } from '../../state/gameReducer';
 import { ModalSheet } from '../ui/ModalSheet';
@@ -230,7 +231,8 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     );
   }
   if (nomineeIndex === STORYTELLER_NOMINEE_VALUE) {
-    const atheistInPlay = state.seats.some((s) => s.characterId === 'atheist' && !s.isDead);
+    // Per Atheist ability: executing the Storyteller wins for Good even if the Atheist is dead
+    const atheistInPlay = state.seats.some((s) => s.characterId === 'atheist');
     triggerAlerts.push(
       `Storyteller nominated (Atheist script): if executed, ${atheistInPlay ? 'GOOD wins immediately (Atheist is in play)!' : 'EVIL wins immediately (Atheist is NOT in play)!'}`
     );
@@ -254,8 +256,9 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
   const blockSuggestsSurvives = Boolean(
     blockSeat &&
       (blockSeat.isDead ||
-        blockSeat.characterId === 'fool' ||
-        blockSeat.characterId === 'sailor' ||
+        (blockSeat.characterId === 'fool' &&
+          !blockSeat.reminders.some((r) => r.label.toLowerCase() === 'no ability')) ||
+        (blockSeat.characterId === 'sailor' && !isSeatDroisoned(blockSeat)) ||
         blockSeat.characterId === 'lleech' ||
         blockSeat.reminders.some((r) => {
           const l = r.label.toLowerCase();
@@ -265,7 +268,7 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
 
   const executionAlerts: string[] = [];
   if (onTheBlock?.isStorytellerTarget) {
-    const atheistInPlay = state.seats.some((s) => s.characterId === 'atheist' && !s.isDead);
+    const atheistInPlay = state.seats.some((s) => s.characterId === 'atheist');
     executionAlerts.push(
       `Storyteller on the Block: executing the Storyteller means ${atheistInPlay ? 'GOOD wins (Atheist in play)' : 'EVIL wins (Atheist NOT in play)'}!`
     );
@@ -310,9 +313,34 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
         'Leviathan in play: executing a Good player (even if they survive!) counts toward >1 Good execution Evil win.'
       );
     }
-    if (state.seats.some((s) => s.characterId === 'mastermind' && !s.isDead)) {
+    if (state.seats.some((s) => s.characterId === 'mastermind' && !s.isDead && !isSeatDroisoned(s))) {
+      const customChars = state.activeScript?.customCharacters ?? [];
+      const isDemonBlock =
+        resolveCharacter(blockSeat.characterId, customChars)?.team === 'demon';
+      if (isDemonBlock) {
+        executionAlerts.push(
+          'Mastermind alert: killing the Demon by execution triggers 1 extra Mastermind day instead of ending the game!'
+        );
+      } else {
+        executionAlerts.push(
+          `Mastermind extra day alert: executing ${blockSeat.alignment === 'good' ? 'a Good player wins for Evil' : 'an Evil player wins for Good'} (even if they survive)!`
+        );
+      }
+    }
+    if (
+      blockSeat.alignment === 'good' &&
+      state.seats.some((s) => s.characterId === 'pacifist' && !s.isDead && !isSeatDroisoned(s))
+    ) {
       executionAlerts.push(
-        'Mastermind alert: on a Mastermind extra day, executing a Good player (even if they survive) wins for Evil!'
+        'Pacifist in play: Good player on the block might survive execution (Storyteller choice).'
+      );
+    }
+    if (
+      resolveCharacter(blockSeat.characterId, state.activeScript?.customCharacters ?? [])?.team === 'minion' &&
+      state.seats.some((s) => s.characterId === 'minstrel' && !s.isDead && !isSeatDroisoned(s))
+    ) {
+      executionAlerts.push(
+        'Minstrel in play: if this Minion dies by execution, place "Everyone is Drunk" (all other non-Travellers are drunk until dusk).'
       );
     }
     if (
@@ -667,7 +695,9 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
                         ].join(' ')}
                       >
                         #{s.index + 1} {s.name}
-                        {weight !== 1 ? ` (${weight > 0 ? `x${weight}` : weight})` : ''}{' '}
+                        {weight !== 1 && !(bansheeEmpowered && weight === 2)
+                          ? ` (${weight > 0 ? `x${weight}` : weight})`
+                          : ''}{' '}
                         {s.isDead ? (bansheeEmpowered ? '👻×2' : s.hasGhostVote ? '👻' : '✕') : ''}
                       </button>
                     );
