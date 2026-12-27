@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Flame,
   Gavel,
@@ -40,6 +40,15 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
   const [resetAlignmentOnChange, setResetAlignmentOnChange] = useState(false);
   const [roleSearch, setRoleSearch] = useState('');
   const [swapPickerOpen, setSwapPickerOpen] = useState(false);
+
+  // Reset inline pickers whenever inspecting a different seat
+  useEffect(() => {
+    setRolePickerOpen(null);
+    setRoleSearch('');
+    setSwapPickerOpen(false);
+    setCustomReminder('');
+    setResetAlignmentOnChange(false);
+  }, [seatIndex]);
 
   const customChars = state.activeScript?.customCharacters ?? [];
   const seat = seatIndex !== null ? state.seats[seatIndex] : null;

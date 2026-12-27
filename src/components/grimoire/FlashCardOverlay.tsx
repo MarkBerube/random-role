@@ -498,6 +498,11 @@ export function FlashCardOverlay({
         );
       }
     }
+    if (sourceChar?.id === 'lunatic' && chosenSeats.length > 0) {
+      resultHelpers.push(
+        'Lunatic fake attack: nobody dies from this choice — wake the real Demon and show them who the Lunatic chose!'
+      );
+    }
     if (
       sourceChar?.id !== 'goon' &&
       chosenSeats.some((s) => s.characterId === 'goon' && !s.isDead)
@@ -592,6 +597,27 @@ export function FlashCardOverlay({
               );
             })()}
 
+          {sourceChar?.id === 'lunatic' && chosenSeats.length > 0 && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() =>
+                  setShowing({
+                    preset: 'selected_you',
+                    headline: 'The Lunatic chose',
+                    subtext: 'Show to the real Demon',
+                    characterIds: ['lunatic'],
+                    playerNames: chosenSeats.map((s) => `#${s.index + 1} ${s.name}`),
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#d8b464]"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Show Choice to Real Demon</span>
+              </button>
+            </div>
+          )}
+
           {sourceChar?.id === 'barber' && chosenSeats.length === 2 && (
             <div className="flex justify-center">
               <button
@@ -621,7 +647,9 @@ export function FlashCardOverlay({
               <div className="space-y-3">
                 {chosenChars.map((ch) => {
                   const holders = state.seats.filter(
-                    (s) => s.characterId === ch.id && s.index !== actingSeat?.index
+                    (s) =>
+                      s.characterId === ch.id &&
+                      (sourceChar?.id !== 'philosopher' || s.index !== actingSeat?.index)
                   );
                   return (
                     <div
@@ -776,10 +804,23 @@ export function FlashCardOverlay({
                 const isDemonTarget =
                   targetChar?.team === 'demon' ||
                   s.reminders.some((r) => r.label.toLowerCase() === 'is the demon');
+                const villageIdiotCount = state.seats.filter(
+                  (x) => x.characterId === 'villageidiot'
+                ).length;
+                const pitHagVillageIdiotAllowed =
+                  sourceChar?.id === 'pithag' &&
+                  chosenChar?.id === 'villageidiot' &&
+                  villageIdiotCount > 0 &&
+                  villageIdiotCount < 3;
                 const pitHagInPlay =
                   sourceChar?.id === 'pithag' &&
                   chosenChar &&
+                  !pitHagVillageIdiotAllowed &&
                   state.seats.some((x) => x.characterId === chosenChar.id);
+                const pitHagLeviathanBlocked =
+                  sourceChar?.id === 'pithag' &&
+                  chosenChar?.id === 'leviathan' &&
+                  state.dayNumber > 5;
                 const gamblerCorrect =
                   sourceChar?.id === 'gambler' && chosenChar
                     ? chosenChar.id === s.characterId
@@ -843,8 +884,24 @@ export function FlashCardOverlay({
                         {chosenChar.name} is already in play — Pit-Hag makes no change!
                       </div>
                     )}
+                    {pitHagVillageIdiotAllowed && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                        Village Idiot jinx: up to 3 Village Idiots may be in play ({villageIdiotCount}/3 currently) — Pit-Hag can create an extra copy (the drunk copy may change).
+                      </div>
+                    )}
+                    {pitHagLeviathanBlocked && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                        Leviathan jinx: After Day 5, the Pit-Hag cannot choose Leviathan!
+                      </div>
+                    )}
+                    {sourceChar?.id === 'pithag' && chosenChar?.id === 'damsel' && !pitHagInPlay && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                        Damsel jinx: Storyteller chooses which player becomes the Damsel (not necessarily {s.name}).
+                      </div>
+                    )}
                     {sourceChar?.id === 'pithag' &&
                       !pitHagInPlay &&
+                      !pitHagLeviathanBlocked &&
                       chosenChar?.team === 'demon' && (
                         <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
                           Demon created! Deaths tonight are ARBITRARY (Storyteller chooses any number of deaths, including 0).

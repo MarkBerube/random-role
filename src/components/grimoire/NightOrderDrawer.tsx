@@ -292,7 +292,8 @@ export function NightOrderDrawer({
     if (stepId === 'boffin') {
       const demonWithBoffin = state.seats.find(
         (s) =>
-          resolveCharacter(s.characterId, customChars)?.team === 'demon' &&
+          (resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+            s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')) &&
           s.abilityCharacterId
       );
       if (demonWithBoffin?.abilityCharacterId) {
