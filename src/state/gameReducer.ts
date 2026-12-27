@@ -19,6 +19,8 @@ function defaultSeatNames(count: number, prev: string[] = []): string[] {
 }
 
 export function isSeatDroisoned(seat: Seat): boolean {
+  // Beggar is always sober & healthy per Trouble Brewing rules
+  if (seat.characterId === 'beggar') return false;
   const baristaSober = seat.reminders.some((r) => {
     const l = r.label.toLowerCase();
     return l.includes('sober') && l.includes('healthy');
@@ -213,9 +215,19 @@ export type GameAction =
   | { type: 'REMOVE_REMINDER'; seatIndex: number; reminderId: string }
   | { type: 'CHANGE_SEAT_ROLE'; seatIndex: number; characterId: string; resetAlignment?: boolean }
   | { type: 'SET_PERCEIVED_ROLE'; seatIndex: number; perceivedCharacterId: string | undefined }
+  | { type: 'SET_MAD_ROLE'; seatIndex: number; madCharacterId: string | undefined }
+  | { type: 'SET_ABILITY_ROLE'; seatIndex: number; abilityCharacterId: string | undefined }
   | { type: 'FLIP_ALIGNMENT'; seatIndex: number; alignment?: Alignment }
   | { type: 'SET_SEAT_NOTES'; seatIndex: number; notes: string }
   | { type: 'SWAP_SEATS'; indexA: number; indexB: number }
+  | {
+      type: 'SWAP_CHARACTERS';
+      seatA: number;
+      seatB: number;
+      swapAlignments?: boolean;
+      poisonSeatB?: boolean;
+      sourceCharacterId?: string;
+    }
   | { type: 'ADD_TRAVELLER'; characterId: string; name: string; alignment: Alignment; insertAt?: number }
   | { type: 'REMOVE_TRAVELLER'; seatIndex: number }
   | { type: 'ASSIGN_MARIONETTE'; seatIndex: number }
@@ -725,6 +737,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             s.characterId === 'lunatic' ||
             s.characterId === 'marionette') &&
           action.characterId !== s.characterId;
+        const wasGrantedAbilityRole =
+          (s.characterId === 'philosopher' ||
+            s.characterId === 'alchemist' ||
+            s.characterId === 'cannibal' ||
+            s.characterId === 'apprentice' ||
+            s.characterId === 'pixie') &&
+          action.characterId !== s.characterId;
+        const lostDemonBoffinAbility =
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' &&
+          nextChar?.team !== 'demon';
         const nextReminders = wasDisguisedRole
           ? s.reminders.filter((r) => {
               const l = r.label.toLowerCase();
@@ -735,6 +757,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ...s,
           characterId: action.characterId,
           perceivedCharacterId: wasDisguisedRole ? undefined : s.perceivedCharacterId,
+          abilityCharacterId:
+            wasGrantedAbilityRole || lostDemonBoffinAbility
+              ? undefined
+              : s.abilityCharacterId,
           isTraveller: nextChar ? nextChar.team === 'traveller' : s.isTraveller,
           alignment:
             action.resetAlignment && nextChar
@@ -751,6 +777,26 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const seats = state.seats.map((s) =>
         s.index === action.seatIndex
           ? { ...s, perceivedCharacterId: action.perceivedCharacterId }
+          : s
+      );
+      return { ...state, seats, undoStack };
+    }
+
+    case 'SET_MAD_ROLE': {
+      const undoStack = pushUndo(state);
+      const seats = state.seats.map((s) =>
+        s.index === action.seatIndex
+          ? { ...s, madCharacterId: action.madCharacterId }
+          : s
+      );
+      return { ...state, seats, undoStack };
+    }
+
+    case 'SET_ABILITY_ROLE': {
+      const undoStack = pushUndo(state);
+      const seats = state.seats.map((s) =>
+        s.index === action.seatIndex
+          ? { ...s, abilityCharacterId: action.abilityCharacterId }
           : s
       );
       return { ...state, seats, undoStack };
@@ -809,6 +855,91 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         executedTodayIndex: remapped.executedTodayIndex,
         undoStack,
       };
+    }
+
+    case 'SWAP_CHARACTERS': {
+      if (
+        action.seatA === action.seatB ||
+        action.seatA < 0 ||
+        action.seatB < 0 ||
+        action.seatA >= state.seats.length ||
+        action.seatB >= state.seats.length
+      ) {
+        return state;
+      }
+      const undoStack = pushUndo(state);
+      const a = state.seats[action.seatA];
+      const b = state.seats[action.seatB];
+      const charA = resolveCharacter(a.characterId, customChars);
+      const charB = resolveCharacter(b.characterId, customChars);
+      const disguisedRoles = new Set(['drunk', 'lunatic', 'marionette']);
+      const grantedRoles = new Set(['philosopher', 'alchemist', 'cannibal', 'apprentice', 'pixie']);
+
+      const cleanDisguisedReminders = (seat: Seat, nextId: string) =>
+        disguisedRoles.has(seat.characterId) && nextId !== seat.characterId
+          ? seat.reminders.filter((r) => {
+              const l = r.label.toLowerCase();
+              return l !== 'is the drunk' && l !== 'is the marionette';
+            })
+          : [...seat.reminders];
+
+      const aReminders = cleanDisguisedReminders(a, b.characterId);
+      const bReminders = cleanDisguisedReminders(b, a.characterId);
+      if (
+        action.poisonSeatB &&
+        !bReminders.some(
+          (r) =>
+            r.label.toLowerCase() === 'poisoned' &&
+            (!action.sourceCharacterId || r.sourceCharacterId === action.sourceCharacterId)
+        )
+      ) {
+        bReminders.push({
+          id: `rem_swap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          label: 'Poisoned',
+          sourceCharacterId: action.sourceCharacterId,
+        });
+      }
+
+      const nextSeats = state.seats.map((s) => {
+        if (s.index === action.seatA) {
+          return {
+            ...s,
+            characterId: b.characterId,
+            alignment: action.swapAlignments ? b.alignment : a.alignment,
+            isTraveller: charB ? charB.team === 'traveller' : s.isTraveller,
+            perceivedCharacterId:
+              disguisedRoles.has(a.characterId) && b.characterId !== a.characterId
+                ? undefined
+                : s.perceivedCharacterId,
+            abilityCharacterId:
+              grantedRoles.has(a.characterId) ||
+              (charA?.team === 'demon' && charB?.team !== 'demon')
+                ? undefined
+                : s.abilityCharacterId,
+            reminders: aReminders,
+          };
+        }
+        if (s.index === action.seatB) {
+          return {
+            ...s,
+            characterId: a.characterId,
+            alignment: action.swapAlignments ? a.alignment : b.alignment,
+            isTraveller: charA ? charA.team === 'traveller' : s.isTraveller,
+            perceivedCharacterId:
+              disguisedRoles.has(b.characterId) && a.characterId !== b.characterId
+                ? undefined
+                : s.perceivedCharacterId,
+            abilityCharacterId:
+              grantedRoles.has(b.characterId) ||
+              (charB?.team === 'demon' && charA?.team !== 'demon')
+                ? undefined
+                : s.abilityCharacterId,
+            reminders: bReminders,
+          };
+        }
+        return s;
+      });
+      return { ...state, seats: nextSeats, undoStack };
     }
 
     case 'ADD_TRAVELLER': {

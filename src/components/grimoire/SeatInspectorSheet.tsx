@@ -35,7 +35,7 @@ interface SeatInspectorSheetProps {
 export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetProps) {
   const { state, dispatch } = useGame();
   const [customReminder, setCustomReminder] = useState('');
-  const [rolePickerOpen, setRolePickerOpen] = useState<'true' | 'perceived' | null>(null);
+  const [rolePickerOpen, setRolePickerOpen] = useState<'true' | 'perceived' | 'mad' | 'ability' | null>(null);
   const [resetAlignmentOnChange, setResetAlignmentOnChange] = useState(false);
   const [roleSearch, setRoleSearch] = useState('');
   const [swapPickerOpen, setSwapPickerOpen] = useState(false);
@@ -47,6 +47,24 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
     seat?.perceivedCharacterId
       ? resolveCharacter(seat.perceivedCharacterId, customChars)
       : undefined;
+  const madChar =
+    seat?.madCharacterId
+      ? resolveCharacter(seat.madCharacterId, customChars)
+      : undefined;
+  const abilityChar =
+    seat?.abilityCharacterId
+      ? resolveCharacter(seat.abilityCharacterId, customChars)
+      : undefined;
+
+  const inPlayTownsfolkIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const s of state.seats) {
+      if (seat && s.index === seat.index) continue;
+      const ch = resolveCharacter(s.characterId, customChars);
+      if (ch?.team === 'townsfolk') ids.add(ch.id);
+    }
+    return ids;
+  }, [state.seats, seat, customChars]);
 
   const inPlayReminderOptions = useMemo(() => {
     const items: { label: string; sourceCharacterId: string; sourceName: string }[] = [];
@@ -80,13 +98,73 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
     const filtered = all.filter(
       (c) => !q || c.name.toLowerCase().includes(q) || c.team.includes(q)
     );
+    const isPixieMad = rolePickerOpen === 'mad' && seat?.characterId === 'pixie';
+    const isGeneralMad = rolePickerOpen === 'mad' && seat?.characterId !== 'pixie';
+    const isAbilityPick = rolePickerOpen === 'ability';
+    const executedCharId =
+      state.executedTodayIndex !== null && state.executedDiedToday
+        ? state.seats[state.executedTodayIndex]?.characterId
+        : undefined;
+
+    const rank = (c: (typeof all)[number]): number => {
+      if (isPixieMad) {
+        if (inPlayTownsfolkIds.has(c.id)) return 0;
+        if (scriptIdSet.has(c.id) && c.team === 'townsfolk') return 1;
+        if (scriptIdSet.has(c.id)) return 2;
+        return 3;
+      }
+      if (isGeneralMad) {
+        if (
+          scriptIdSet.has(c.id) &&
+          (c.team === 'townsfolk' || c.team === 'outsider' || c.id === 'goblin')
+        ) {
+          return 0;
+        }
+        if (scriptIdSet.has(c.id)) return 1;
+        return 2;
+      }
+      if (isAbilityPick) {
+        if (seat?.characterId === 'cannibal' && executedCharId && c.id === executedCharId) return 0;
+        if (seat?.characterId === 'alchemist') {
+          if (scriptIdSet.has(c.id) && c.team === 'minion') return 0;
+          if (c.team === 'minion') return 1;
+          return 2;
+        }
+        if (seat?.characterId === 'apprentice') {
+          const wantTeam = seat.alignment === 'evil' ? 'minion' : 'townsfolk';
+          if (scriptIdSet.has(c.id) && c.team === wantTeam) return 0;
+          if (scriptIdSet.has(c.id)) return 1;
+          return 2;
+        }
+        if (seat?.characterId === 'philosopher' || char?.team === 'demon') {
+          if (scriptIdSet.has(c.id) && (c.team === 'townsfolk' || c.team === 'outsider')) return 0;
+          if (scriptIdSet.has(c.id)) return 1;
+          return 2;
+        }
+        return scriptIdSet.has(c.id) ? 0 : 1;
+      }
+      return scriptIdSet.has(c.id) ? 0 : 1;
+    };
+
     return filtered.sort((a, b) => {
-      const aIn = scriptIdSet.has(a.id) ? 0 : 1;
-      const bIn = scriptIdSet.has(b.id) ? 0 : 1;
-      if (aIn !== bIn) return aIn - bIn;
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
       return a.name.localeCompare(b.name);
     });
-  }, [roleSearch, state.activeScript, customChars]);
+  }, [
+    roleSearch,
+    state.activeScript,
+    state.executedTodayIndex,
+    state.executedDiedToday,
+    state.seats,
+    customChars,
+    rolePickerOpen,
+    seat?.characterId,
+    seat?.alignment,
+    char?.team,
+    inPlayTownsfolkIds,
+  ]);
 
   if (!seat) return null;
 
@@ -113,11 +191,49 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
         <div className="rounded-xl bg-[#181620] border border-[#C8A253]/25 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
-              <div className="font-display text-lg font-bold text-[#F2EAD8]">
-                {char?.name ?? seat.characterId}
+              <div className="font-display text-lg font-bold text-[#F2EAD8] flex flex-wrap items-center gap-1.5">
+                <span>{char?.name ?? seat.characterId}</span>
                 {perceivedChar && (
-                  <span className="ml-2 text-sm text-[#C8A253] font-normal">
+                  <span className="text-sm text-[#C8A253] font-normal">
                     (thinks: {perceivedChar.name})
+                  </span>
+                )}
+                {madChar && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#241B2F] border border-[#C084FC]/60 text-xs font-sans font-semibold text-[#D8B4FE]">
+                    <span>Mad: {madChar.name}</span>
+                    <button
+                      type="button"
+                      aria-label="Clear mad role"
+                      onClick={() =>
+                        dispatch({
+                          type: 'SET_MAD_ROLE',
+                          seatIndex: seat.index,
+                          madCharacterId: undefined,
+                        })
+                      }
+                      className="text-[#D8B4FE]/80 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+                {abilityChar && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#13222C] border border-[#38BDF8]/60 text-xs font-sans font-semibold text-[#38BDF8]">
+                    <span>Has: {abilityChar.name}</span>
+                    <button
+                      type="button"
+                      aria-label="Clear granted ability"
+                      onClick={() =>
+                        dispatch({
+                          type: 'SET_ABILITY_ROLE',
+                          seatIndex: seat.index,
+                          abilityCharacterId: undefined,
+                        })
+                      }
+                      className="text-[#38BDF8]/80 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
                   </span>
                 )}
               </div>
@@ -336,6 +452,53 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
             </button>
             <button
               type="button"
+              onClick={() => {
+                setRoleSearch('');
+                setRolePickerOpen(rolePickerOpen === 'mad' ? null : 'mad');
+              }}
+              className={[
+                'px-3 py-2 rounded-xl border text-xs font-medium transition-colors',
+                madChar
+                  ? 'bg-[#241B2F] border-[#C084FC]/60 text-[#D8B4FE] hover:border-[#C084FC]'
+                  : 'bg-[#181620] border-[#C8A253]/30 text-[#F2EAD8] hover:border-[#C8A253]',
+              ].join(' ')}
+            >
+              {madChar ? `Mad: ${madChar.name}` : 'Set Mad Role'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRoleSearch('');
+                setRolePickerOpen(rolePickerOpen === 'ability' ? null : 'ability');
+              }}
+              className={[
+                'px-3 py-2 rounded-xl border text-xs font-medium transition-colors',
+                abilityChar
+                  ? 'bg-[#13222C] border-[#38BDF8]/60 text-[#38BDF8] hover:border-[#38BDF8]'
+                  : 'bg-[#181620] border-[#C8A253]/30 text-[#F2EAD8] hover:border-[#C8A253]',
+              ].join(' ')}
+            >
+              {abilityChar ? `Has: ${abilityChar.name}` : 'Set Granted Ability'}
+            </button>
+            {seat.characterId === 'pixie' &&
+              madChar &&
+              seat.abilityCharacterId !== madChar.id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    dispatch({
+                      type: 'SET_ABILITY_ROLE',
+                      seatIndex: seat.index,
+                      abilityCharacterId: madChar.id,
+                    })
+                  }
+                  className="px-3 py-2 rounded-xl bg-[#13222C] border border-[#38BDF8]/70 text-xs font-semibold text-[#38BDF8] hover:bg-[#193040]"
+                >
+                  Gain {madChar.name} Ability
+                </button>
+              )}
+            <button
+              type="button"
               onClick={() => setSwapPickerOpen((v) => !v)}
               className="px-3 py-2 rounded-xl bg-[#181620] border border-[#C8A253]/30 text-xs font-medium text-[#F2EAD8] inline-flex items-center gap-1.5 hover:border-[#C8A253]"
             >
@@ -388,7 +551,13 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                 <span className="text-xs font-semibold text-[#C8A253]">
                   {rolePickerOpen === 'true'
                     ? 'Select new true character'
-                    : 'Select perceived character (Drunk / Lunatic / Marionette)'}
+                    : rolePickerOpen === 'perceived'
+                      ? 'Select perceived character (Drunk / Lunatic / Marionette)'
+                      : rolePickerOpen === 'ability'
+                        ? 'Select granted ability (Alchemist / Philosopher / Boffin / Cannibal / Apprentice / Pixie)'
+                        : seat.characterId === 'pixie'
+                          ? 'Select Townsfolk Pixie is mad as (in-play listed first)'
+                          : 'Select character this player is mad as (Cerenovus / Pixie)'}
                 </span>
                 {rolePickerOpen === 'perceived' && seat.perceivedCharacterId && (
                   <button
@@ -404,6 +573,38 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                     className="text-xs text-[#E02847]"
                   >
                     Clear perceived
+                  </button>
+                )}
+                {rolePickerOpen === 'mad' && seat.madCharacterId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dispatch({
+                        type: 'SET_MAD_ROLE',
+                        seatIndex: seat.index,
+                        madCharacterId: undefined,
+                      });
+                      setRolePickerOpen(null);
+                    }}
+                    className="text-xs text-[#E02847]"
+                  >
+                    Clear mad role
+                  </button>
+                )}
+                {rolePickerOpen === 'ability' && seat.abilityCharacterId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dispatch({
+                        type: 'SET_ABILITY_ROLE',
+                        seatIndex: seat.index,
+                        abilityCharacterId: undefined,
+                      });
+                      setRolePickerOpen(null);
+                    }}
+                    className="text-xs text-[#E02847]"
+                  >
+                    Clear ability
                   </button>
                 )}
               </div>
@@ -431,33 +632,58 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
                 />
               </div>
               <div className="max-h-44 overflow-y-auto divide-y divide-[#C8A253]/10">
-                {roleChoices.slice(0, 40).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      if (rolePickerOpen === 'true') {
-                        dispatch({
-                          type: 'CHANGE_SEAT_ROLE',
-                          seatIndex: seat.index,
-                          characterId: c.id,
-                          resetAlignment: resetAlignmentOnChange,
-                        });
-                      } else {
-                        dispatch({
-                          type: 'SET_PERCEIVED_ROLE',
-                          seatIndex: seat.index,
-                          perceivedCharacterId: c.id,
-                        });
-                      }
-                      setRolePickerOpen(null);
-                    }}
-                    className="w-full text-left px-2.5 py-2 text-xs hover:bg-[#181620] flex items-center justify-between"
-                  >
-                    <span className="text-[#F2EAD8] font-medium">{c.name}</span>
-                    <span style={{ color: TEAM_COLORS[c.team] }}>{TEAM_LABELS[c.team]}</span>
-                  </button>
-                ))}
+                {roleChoices.slice(0, 40).map((c) => {
+                  const isInPlayPixieTarget =
+                    rolePickerOpen === 'mad' &&
+                    seat.characterId === 'pixie' &&
+                    inPlayTownsfolkIds.has(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        if (rolePickerOpen === 'true') {
+                          dispatch({
+                            type: 'CHANGE_SEAT_ROLE',
+                            seatIndex: seat.index,
+                            characterId: c.id,
+                            resetAlignment: resetAlignmentOnChange,
+                          });
+                        } else if (rolePickerOpen === 'perceived') {
+                          dispatch({
+                            type: 'SET_PERCEIVED_ROLE',
+                            seatIndex: seat.index,
+                            perceivedCharacterId: c.id,
+                          });
+                        } else if (rolePickerOpen === 'ability') {
+                          dispatch({
+                            type: 'SET_ABILITY_ROLE',
+                            seatIndex: seat.index,
+                            abilityCharacterId: c.id,
+                          });
+                        } else {
+                          dispatch({
+                            type: 'SET_MAD_ROLE',
+                            seatIndex: seat.index,
+                            madCharacterId: c.id,
+                          });
+                        }
+                        setRolePickerOpen(null);
+                      }}
+                      className="w-full text-left px-2.5 py-2 text-xs hover:bg-[#181620] flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[#F2EAD8] font-medium flex items-center gap-1.5">
+                        <span>{c.name}</span>
+                        {isInPlayPixieTarget && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#2E9E6B]/20 border border-[#2E9E6B]/50 text-[10px] font-semibold text-[#2E9E6B]">
+                            In play
+                          </span>
+                        )}
+                      </span>
+                      <span style={{ color: TEAM_COLORS[c.team] }}>{TEAM_LABELS[c.team]}</span>
+                    </button>
+                  );
+                })}
               </div>
               {roleChoices.length > 40 && (
                 <p className="text-[11px] text-[#ABA293]">

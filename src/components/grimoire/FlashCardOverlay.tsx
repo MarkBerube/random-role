@@ -73,10 +73,13 @@ export function FlashCardOverlay({
   const [pickedCharIds, setPickedCharIds] = useState<string[]>([]);
   const [pickedSeatIndices, setPickedSeatIndices] = useState<number[]>([]);
 
-  // Silent Player Picker state (for passing device to Demon / Poisoner / Monk / FT / etc.)
+  // Silent Player Picker state (for passing device to Demon / Poisoner / Monk / FT / Cerenovus / Ojo / etc.)
   const [pickerMax, setPickerMax] = useState<number>(1);
   const [pickerAliveOnly, setPickerAliveOnly] = useState<boolean>(false);
+  const [pickerPickChar, setPickerPickChar] = useState<boolean>(false);
+  const [pickerCharOnly, setPickerCharOnly] = useState<boolean>(false);
   const [playerPickedIndices, setPlayerPickedIndices] = useState<number[]>([]);
+  const [playerPickedCharIds, setPlayerPickedCharIds] = useState<string[]>([]);
   const [pickStage, setPickStage] = useState<TargetPickStage>('selecting');
 
   const pickerDialogRef = useRef<HTMLDivElement | null>(null);
@@ -85,10 +88,13 @@ export function FlashCardOverlay({
     if (open) {
       setShowing(initialPayload ?? null);
       setPlayerPickedIndices([]);
+      setPlayerPickedCharIds([]);
       setPickStage('selecting');
       if (initialPayload?.preset === 'pick_player') {
         setPickerMax(initialPayload.pickerMax ?? 1);
         setPickerAliveOnly(Boolean(initialPayload.pickerAliveOnly));
+        setPickerPickChar(Boolean(initialPayload.pickerPickCharacter));
+        setPickerCharOnly(Boolean(initialPayload.pickerCharacterOnly));
       }
     } else {
       // Clear showing + all draft selections immediately on close so zero stale cards/picks bleed across opens
@@ -97,9 +103,12 @@ export function FlashCardOverlay({
       setPickedCharIds([]);
       setPickedSeatIndices([]);
       setPlayerPickedIndices([]);
+      setPlayerPickedCharIds([]);
       setPickStage('selecting');
       setPickerMax(1);
       setPickerAliveOnly(false);
+      setPickerPickChar(false);
+      setPickerCharOnly(false);
     }
   }, [open, initialPayload]);
 
@@ -212,6 +221,8 @@ export function FlashCardOverlay({
     if (next === 'pick_player') {
       setPickerMax(1);
       setPickerAliveOnly(false);
+      setPickerPickChar(false);
+      setPickerCharOnly(false);
     }
   };
 
@@ -219,15 +230,28 @@ export function FlashCardOverlay({
     setPlayerPickerLock(false);
     setShowing(null);
     setPlayerPickedIndices([]);
+    setPlayerPickedCharIds([]);
     setPickStage('selecting');
     if (initialPayload) onClose();
   };
 
-  // Interactive Spoiler-Free Silent Player Target Picker Mode
+  // Interactive Spoiler-Free Silent Player / Character Target Picker Mode
   if (showing && showing.preset === 'pick_player') {
     const maxPicks = Math.max(1, Math.min(3, showing.pickerMax ?? pickerMax));
     const exactPicks = Boolean(showing.pickerExact) && maxPicks > 1;
     const aliveOnly = showing.pickerAliveOnly ?? pickerAliveOnly;
+    const deadOnly = Boolean(showing.pickerDeadOnly);
+    const excludeTravellers = Boolean(showing.pickerExcludeTravellers);
+    const excludeSet = new Set(showing.pickerExcludeSeatIndices ?? []);
+    const isCharOnly = Boolean(showing.pickerCharacterOnly ?? pickerCharOnly);
+    const needsCharPick = isCharOnly || Boolean(showing.pickerPickCharacter ?? pickerPickChar);
+    const charMax = Math.max(1, Math.min(3, showing.pickerCharMax ?? 1));
+    const pickerCharacters =
+      showing.pickerCharacterIds && showing.pickerCharacterIds.length > 0
+        ? showing.pickerCharacterIds
+            .map((id) => resolveCharacter(id, customChars))
+            .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        : scriptChars;
     const sourceChar = showing.pickerSourceCharacterId
       ? resolveCharacter(showing.pickerSourceCharacterId, customChars)
       : undefined;
@@ -243,9 +267,21 @@ export function FlashCardOverlay({
       });
     };
 
-    const canConfirm = exactPicks
+    const toggleCharacterTarget = (charId: string) => {
+      setPlayerPickedCharIds((prev) => {
+        if (prev.includes(charId)) return prev.filter((x) => x !== charId);
+        if (charMax === 1) return [charId];
+        if (prev.length >= charMax) return [...prev.slice(1), charId];
+        return [...prev, charId];
+      });
+    };
+
+    const playerSelectionValid = exactPicks
       ? playerPickedIndices.length === maxPicks
       : playerPickedIndices.length >= 1;
+    const canConfirm =
+      (isCharOnly || playerSelectionValid) &&
+      (!needsCharPick || playerPickedCharIds.length >= 1);
 
     if (pickStage === 'selecting') {
       return (
@@ -261,58 +297,99 @@ export function FlashCardOverlay({
               Silent Night Choice · Spoiler-Free
             </p>
             <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#F2EAD8]">
-              {showing.headline || 'Choose a player'}
+              {showing.headline || (isCharOnly ? 'Choose a character' : 'Choose a player')}
             </h1>
-            <p className="text-sm text-[#ABA293] tabular-nums">
-              Tap{' '}
-              {maxPicks === 1
-                ? '1 player'
-                : exactPicks
-                  ? `${maxPicks} players (in order)`
-                  : `up to ${maxPicks} players`}{' '}
-              ({playerPickedIndices.length} / {maxPicks} selected)
-            </p>
+            {!isCharOnly && (
+              <p className="text-sm text-[#ABA293] tabular-nums">
+                Tap{' '}
+                {maxPicks === 1
+                  ? '1 player'
+                  : exactPicks
+                    ? `${maxPicks} players (in order)`
+                    : `up to ${maxPicks} players`}{' '}
+                ({playerPickedIndices.length} / {maxPicks} selected)
+              </p>
+            )}
           </div>
 
-          <div className="w-full max-w-xl grid grid-cols-2 sm:grid-cols-3 gap-2.5 my-6">
-            {state.seats.map((s) => {
-              const disabled = aliveOnly && s.isDead;
-              const pickOrderIdx = playerPickedIndices.indexOf(s.index);
-              const selected = pickOrderIdx >= 0;
-              return (
-                <button
-                  key={s.index}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => togglePlayerTarget(s.index)}
-                  className={[
-                    'px-3.5 py-4 rounded-2xl border-2 text-left transition-colors duration-150 disabled:opacity-30 flex items-center justify-between gap-2',
-                    selected
-                      ? 'bg-[#C8A253] border-[#C8A253] text-[#0E0D12] font-bold shadow-[0_0_24px_rgba(200,162,83,0.35)]'
-                      : 'bg-[#181620] border-[#C8A253]/25 text-[#F2EAD8] hover:border-[#C8A253]/60',
-                  ].join(' ')}
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm sm:text-base font-semibold truncate">
-                      #{s.index + 1} {s.name}
-                    </div>
-                    {s.isDead && (
-                      <div className={`text-[11px] ${selected ? 'text-[#0E0D12]/80' : 'text-[#ABA293]'}`}>
-                        Dead
+          <div className="w-full max-w-xl space-y-5 my-5">
+            {!isCharOnly && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {state.seats.map((s) => {
+                  const disabled =
+                    (aliveOnly && s.isDead) ||
+                    (deadOnly && !s.isDead) ||
+                    (excludeTravellers && s.isTraveller) ||
+                    excludeSet.has(s.index);
+                  const pickOrderIdx = playerPickedIndices.indexOf(s.index);
+                  const selected = pickOrderIdx >= 0;
+                  return (
+                    <button
+                      key={s.index}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => togglePlayerTarget(s.index)}
+                      className={[
+                        'px-3.5 py-4 rounded-2xl border-2 text-left transition-colors duration-150 disabled:opacity-30 flex items-center justify-between gap-2',
+                        selected
+                          ? 'bg-[#C8A253] border-[#C8A253] text-[#0E0D12] font-bold shadow-[0_0_24px_rgba(200,162,83,0.35)]'
+                          : 'bg-[#181620] border-[#C8A253]/25 text-[#F2EAD8] hover:border-[#C8A253]/60',
+                      ].join(' ')}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm sm:text-base font-semibold truncate">
+                          #{s.index + 1} {s.name}
+                        </div>
+                        {s.isDead && (
+                          <div className={`text-[11px] ${selected ? 'text-[#0E0D12]/80' : 'text-[#ABA293]'}`}>
+                            Dead
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  {selected &&
-                    (maxPicks > 1 ? (
-                      <span className="px-1.5 py-0.5 rounded-md bg-[#0E0D12]/20 text-xs font-extrabold shrink-0">
-                        {ORDINALS[pickOrderIdx] ?? `#${pickOrderIdx + 1}`}
-                      </span>
-                    ) : (
-                      <Check className="w-5 h-5 shrink-0" />
-                    ))}
-                </button>
-              );
-            })}
+                      {selected &&
+                        (maxPicks > 1 ? (
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#0E0D12]/20 text-xs font-extrabold shrink-0">
+                            {ORDINALS[pickOrderIdx] ?? `#${pickOrderIdx + 1}`}
+                          </span>
+                        ) : (
+                          <Check className="w-5 h-5 shrink-0" />
+                        ))}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {needsCharPick && (
+              <div className={isCharOnly ? 'space-y-2.5' : 'space-y-2.5 pt-3 border-t border-[#C8A253]/20'}>
+                <div className="text-center text-xs uppercase tracking-widest text-[#D8B4FE] font-semibold">
+                  {charMax > 1
+                    ? `Choose up to ${charMax} Characters (${playerPickedCharIds.length} / ${charMax} selected)`
+                    : `Choose 1 Character (${playerPickedCharIds.length} / 1 selected)`}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-0.5">
+                  {pickerCharacters.map((ch) => {
+                    const selected = playerPickedCharIds.includes(ch.id);
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => toggleCharacterTarget(ch.id)}
+                        className={[
+                          'px-3 py-2.5 rounded-xl border-2 text-left text-sm transition-colors duration-150 flex items-center justify-between gap-2',
+                          selected
+                            ? 'bg-[#C084FC] border-[#C084FC] text-[#0E0D12] font-bold shadow-[0_0_18px_rgba(192,132,252,0.35)]'
+                            : 'bg-[#181620] border-[#C8A253]/20 text-[#F2EAD8] hover:border-[#C084FC]/60',
+                        ].join(' ')}
+                      >
+                        <span className="truncate">{ch.name}</span>
+                        {selected && <Check className="w-4 h-4 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="w-full max-w-xl space-y-2.5 pb-2">
@@ -328,6 +405,7 @@ export function FlashCardOverlay({
               type="button"
               onClick={() => {
                 setPlayerPickedIndices([]);
+                setPlayerPickedCharIds([]);
                 setPickStage('locked');
               }}
               className="w-full py-2.5 text-xs text-[#ABA293] hover:text-[#F2EAD8]"
@@ -375,6 +453,10 @@ export function FlashCardOverlay({
     const chosenSeats = playerPickedIndices
       .map((idx) => state.seats[idx])
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
+    const chosenChars = playerPickedCharIds
+      .map((id) => resolveCharacter(id, customChars))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+    const chosenChar = chosenChars[0];
 
     // Role-specific reminder suggestions (deduplicated)
     const suggestedReminders: string[] = sourceChar
@@ -383,6 +465,52 @@ export function FlashCardOverlay({
     if (isLethalRole && !suggestedReminders.some((r) => r.toLowerCase() === 'dead')) {
       suggestedReminders.unshift('Dead');
     }
+
+    // Automatic Storyteller Answer Helpers (Fortune Teller, Seamstress, Goon, etc.)
+    const resultHelpers: string[] = [];
+    if (sourceChar?.id === 'fortuneteller' && chosenSeats.length === 2) {
+      const hit = chosenSeats.some(
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+          s.reminders.some((r) => {
+            const l = r.label.toLowerCase();
+            return l === 'red herring' || l === 'is the demon';
+          })
+      );
+      resultHelpers.push(
+        `ST Ref: ${hit ? 'YES (Demon or Red Herring selected)' : 'NO'} — adjust for Recluse/Vortox/droisoning.`
+      );
+    }
+    if (sourceChar?.id === 'seamstress' && chosenSeats.length === 2) {
+      const same = chosenSeats[0].alignment === chosenSeats[1].alignment;
+      resultHelpers.push(
+        `ST Ref: ${same ? 'SAME alignment' : 'DIFFERENT alignment'} — adjust for Spy/Recluse/Vortox/droisoning.`
+      );
+    }
+    if (sourceChar?.id === 'barber' && chosenSeats.length === 2) {
+      const hasDemon = chosenSeats.some(
+        (s) => resolveCharacter(s.characterId, customChars)?.team === 'demon'
+      );
+      if (hasDemon) {
+        resultHelpers.push(
+          'Barber rule warning: The Demon cannot choose another Demon to swap characters!'
+        );
+      }
+    }
+    if (
+      sourceChar?.id !== 'goon' &&
+      chosenSeats.some((s) => s.characterId === 'goon' && !s.isDead)
+    ) {
+      resultHelpers.push(
+        'Goon targeted! If this is the 1st player to choose Goon tonight, attacker becomes Drunk until dusk & Goon flips to their alignment.'
+      );
+    }
+
+    const actingSeat = sourceChar
+      ? state.seats.find(
+          (s) => s.characterId === sourceChar.id || s.abilityCharacterId === sourceChar.id
+        )
+      : undefined;
 
     return (
       <div
@@ -399,9 +527,202 @@ export function FlashCardOverlay({
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F2EAD8]">
               {sourceChar ? `${sourceChar.name} chose:` : 'Player selected:'}
             </h1>
+            {chosenChars.length > 0 && (
+              <div className="pt-1 flex flex-wrap justify-center gap-1.5">
+                {chosenChars.map((ch) => (
+                  <span
+                    key={ch.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#241B2F] border border-[#C084FC]/60 text-sm font-semibold text-[#D8B4FE]"
+                  >
+                    Character: {ch.name}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          {chosenSeats.length === 0 ? (
+          {resultHelpers.length > 0 && (
+            <div className="space-y-1.5 text-left">
+              {resultHelpers.map((h, i) => (
+                <div
+                  key={i}
+                  className="rounded-xl bg-[#221F2D] border border-[#C8A253]/50 px-3.5 py-2 text-xs font-semibold text-[#C8A253]"
+                >
+                  {h}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {sourceChar?.id === 'barber' && chosenSeats.length === 2 && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() =>
+                  dispatch({
+                    type: 'SWAP_CHARACTERS',
+                    seatA: chosenSeats[0].index,
+                    seatB: chosenSeats[1].index,
+                    swapAlignments: false,
+                    sourceCharacterId: 'barber',
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-[#241B2F] border border-[#C084FC]/70 text-xs font-bold text-[#D8B4FE] hover:border-[#C084FC]"
+              >
+                Swap {chosenSeats[0].name} &amp; {chosenSeats[1].name} (Keep Alignments)
+              </button>
+            </div>
+          )}
+
+          {isCharOnly ? (
+            chosenChars.length === 0 ? (
+              <div className="rounded-2xl bg-[#181620] border border-[#C8A253]/30 p-6 text-base text-[#ABA293]">
+                No character selected (chose none).
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {chosenChars.map((ch) => {
+                  const holders = state.seats.filter(
+                    (s) => s.characterId === ch.id && s.index !== actingSeat?.index
+                  );
+                  return (
+                    <div
+                      key={ch.id}
+                      className="rounded-2xl bg-[#181620] border-2 border-[#C084FC]/70 p-4 space-y-3 text-left"
+                    >
+                      <div className="font-display text-xl font-bold text-[#F2EAD8]">
+                        {ch.name}
+                      </div>
+
+                      {sourceChar?.id === 'philosopher' && actingSeat && (() => {
+                        const granted = actingSeat.abilityCharacterId === ch.id;
+                        return (
+                          <button
+                            type="button"
+                            disabled={granted}
+                            onClick={() =>
+                              dispatch({
+                                type: 'SET_ABILITY_ROLE',
+                                seatIndex: actingSeat.index,
+                                abilityCharacterId: ch.id,
+                              })
+                            }
+                            className={[
+                              'px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1',
+                              granted
+                                ? 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B]'
+                                : 'bg-[#13222C] border-[#38BDF8]/70 text-[#38BDF8] hover:bg-[#193040]',
+                            ].join(' ')}
+                          >
+                            {granted ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                            <span>
+                              {granted
+                                ? `Granted ${ch.name} to ${actingSeat.name}`
+                                : `Grant ${ch.name} to ${actingSeat.name}`}
+                            </span>
+                          </button>
+                        );
+                      })()}
+
+                      {holders.length === 0 ? (
+                        <div className="text-xs text-[#C8A253]">
+                          Not in play
+                          {sourceChar?.id === 'ojo'
+                            ? ' — Storyteller chooses who dies tonight.'
+                            : '.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="text-xs text-[#ABA293]">In play on:</div>
+                          {holders.map((h) => {
+                            const remLabel =
+                              sourceChar?.id === 'courtier'
+                                ? 'Drunk 3'
+                                : sourceChar?.id === 'philosopher'
+                                  ? 'Drunk'
+                                  : 'Dead';
+                            const alreadyMarked = h.reminders.some(
+                              (r) =>
+                                r.label.toLowerCase() === remLabel.toLowerCase() &&
+                                (!showing.pickerSourceCharacterId ||
+                                  r.sourceCharacterId === showing.pickerSourceCharacterId)
+                            );
+                            return (
+                              <div
+                                key={h.index}
+                                className="rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 p-3 space-y-2"
+                              >
+                                <div className="text-sm font-bold text-[#F2EAD8]">
+                                  #{h.index + 1} {h.name}{' '}
+                                  <span className="text-xs font-normal text-[#ABA293]">
+                                    ({h.isDead ? 'Dead' : 'Alive'})
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  {(sourceChar?.id === 'ojo' ||
+                                    sourceChar?.id === 'courtier' ||
+                                    sourceChar?.id === 'philosopher') && (
+                                    <button
+                                      type="button"
+                                      disabled={alreadyMarked}
+                                      onClick={() =>
+                                        dispatch({
+                                          type: 'ADD_REMINDER',
+                                          seatIndex: h.index,
+                                          label: remLabel,
+                                          sourceCharacterId: showing.pickerSourceCharacterId,
+                                        })
+                                      }
+                                      className={[
+                                        'px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1',
+                                        alreadyMarked
+                                          ? 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B]'
+                                          : 'bg-[#221F2D] border-[#C8A253]/50 text-[#F2EAD8] hover:border-[#C8A253]',
+                                      ].join(' ')}
+                                    >
+                                      {alreadyMarked ? (
+                                        <Check className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <Plus className="w-3.5 h-3.5 text-[#C8A253]" />
+                                      )}
+                                      <span>
+                                        {alreadyMarked ? `${remLabel} Added` : `+ ${remLabel} Reminder`}
+                                      </span>
+                                    </button>
+                                  )}
+                                  {sourceChar?.id === 'ojo' && !h.isDead && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        dispatch({ type: 'TOGGLE_DEAD', seatIndex: h.index })
+                                      }
+                                      className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold inline-flex items-center gap-1"
+                                    >
+                                      <Skull className="w-3.5 h-3.5" />
+                                      <span>Mark Dead Now</span>
+                                    </button>
+                                  )}
+                                  {onInspectSeat && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onInspectSeat(h.index)}
+                                      className="px-3 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/40 text-xs font-semibold text-[#C8A253]"
+                                    >
+                                      Inspect Seat
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : chosenSeats.length === 0 ? (
             <div className="rounded-2xl bg-[#181620] border border-[#C8A253]/30 p-6 text-base text-[#ABA293]">
               No player selected (chose nobody).
             </div>
@@ -409,6 +730,18 @@ export function FlashCardOverlay({
             <div className="space-y-3">
               {chosenSeats.map((s, orderIdx) => {
                 const targetChar = resolveCharacter(s.characterId, customChars);
+                const isDemonTarget =
+                  targetChar?.team === 'demon' ||
+                  s.reminders.some((r) => r.label.toLowerCase() === 'is the demon');
+                const pitHagInPlay =
+                  sourceChar?.id === 'pithag' &&
+                  chosenChar &&
+                  state.seats.some((x) => x.characterId === chosenChar.id);
+                const gamblerCorrect =
+                  sourceChar?.id === 'gambler' && chosenChar
+                    ? chosenChar.id === s.characterId
+                    : null;
+
                 return (
                   <div
                     key={s.index}
@@ -436,6 +769,99 @@ export function FlashCardOverlay({
                       </div>
                     </div>
 
+                    {/* Role-specific target callouts */}
+                    {gamblerCorrect !== null && (
+                      <div
+                        className={[
+                          'rounded-lg px-3 py-1.5 text-xs font-semibold border',
+                          gamblerCorrect
+                            ? 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B]'
+                            : 'bg-[#2A1118] border-[#E02847]/60 text-[#E02847]',
+                        ].join(' ')}
+                      >
+                        {gamblerCorrect
+                          ? 'ST Ref: CORRECT guess — Gambler lives (adjust for Spy/Recluse/droisoning).'
+                          : 'ST Ref: WRONG guess — Gambler dies tonight (adjust for Spy/Recluse/droisoning).'}
+                      </div>
+                    )}
+                    {pitHagInPlay && chosenChar && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                        {chosenChar.name} is already in play — Pit-Hag makes no change!
+                      </div>
+                    )}
+                    {sourceChar?.id === 'snakecharmer' && isDemonTarget && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                        DEMON HIT! Swap Snake Charmer &amp; Demon characters and alignments (new Demon is poisoned).
+                      </div>
+                    )}
+                    {sourceChar?.id === 'exorcist' && isDemonTarget && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/60 text-[#C8A253]">
+                        DEMON HIT! Wake Demon, show Exorcist token &amp; point to Exorcist — Demon does NOT kill tonight.
+                      </div>
+                    )}
+                    {sourceChar?.id === 'huntsman' && s.characterId === 'damsel' && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#16231D] border border-[#2E9E6B]/60 text-[#2E9E6B]">
+                        DAMSEL FOUND! Change Damsel into a not-in-play Townsfolk &amp; wake them.
+                      </div>
+                    )}
+                    {sourceChar?.id === 'preacher' && targetChar?.team === 'minion' && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/60 text-[#C8A253]">
+                        MINION HIT! Mark No Ability and wake Minion to show Preacher token.
+                      </div>
+                    )}
+                    {sourceChar?.id === 'ogre' && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253]">
+                        ST Ref: {s.name} is {s.alignment === 'evil' ? 'Evil' : 'Good'} — Ogre becomes{' '}
+                        {s.alignment === 'evil' ? 'Evil' : 'Good'} (even if droisoned).
+                      </div>
+                    )}
+                    {sourceChar?.id === 'acrobat' && (() => {
+                      const targetDroisoned =
+                        isSeatDroisoned(s) ||
+                        s.characterId === 'drunk' ||
+                        s.characterId === 'marionette';
+                      return (
+                        <div
+                          className={[
+                            'rounded-lg px-3 py-1.5 text-xs font-semibold border',
+                            targetDroisoned
+                              ? 'bg-[#2A1118] border-[#E02847]/60 text-[#E02847]'
+                              : 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B]',
+                          ].join(' ')}
+                        >
+                          {targetDroisoned
+                            ? `ST Ref: ${s.name} is currently droisoned — Acrobat dies tonight!`
+                            : `ST Ref: ${s.name} is currently sober & healthy (re-check if droisoned later tonight).`}
+                        </div>
+                      );
+                    })()}
+                    {sourceChar?.id === 'dreamer' && targetChar && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253]">
+                        ST Ref: True role is {targetChar.name} ({targetChar.team}) — show 1 Good &amp; 1 Evil character (1 correct).
+                      </div>
+                    )}
+                    {sourceChar?.id === 'villageidiot' && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253]">
+                        ST Ref: {s.name} is {s.alignment === 'evil' ? 'Evil' : 'Good'} (adjust if this Village Idiot is the Drunk copy / Recluse / Spy / Vortox).
+                      </div>
+                    )}
+                    {((sourceChar?.id === 'exorcist' &&
+                      s.reminders.some(
+                        (r) =>
+                          r.sourceCharacterId === 'exorcist' &&
+                          r.label.toLowerCase() === 'chosen'
+                      )) ||
+                      (sourceChar?.id === 'devilsadvocate' &&
+                        s.reminders.some(
+                          (r) =>
+                            r.sourceCharacterId === 'devilsadvocate' &&
+                            r.label.toLowerCase().includes('survives')
+                        ))) && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                        Warning: {s.name} already carries last night&apos;s reminder — must choose a different player!
+                      </div>
+                    )}
+
                     {/* Show existing reminders on the target seat so ST doesn't miss Safe / Red Herring / Poisoned */}
                     {s.reminders.length > 0 && (
                       <div className="flex flex-wrap gap-1">
@@ -451,6 +877,257 @@ export function FlashCardOverlay({
                     )}
 
                     <div className="flex flex-wrap gap-2">
+                      {/* Pit-Hag one-tap character swap (preserving alignment) */}
+                      {sourceChar?.id === 'pithag' && chosenChar && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={s.characterId === chosenChar.id}
+                            onClick={() =>
+                              dispatch({
+                                type: 'CHANGE_SEAT_ROLE',
+                                seatIndex: s.index,
+                                characterId: chosenChar.id,
+                                resetAlignment: false,
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#241B2F] border border-[#C084FC]/70 text-xs font-semibold text-[#D8B4FE] hover:border-[#C084FC] disabled:opacity-50"
+                          >
+                            {s.characterId === chosenChar.id
+                              ? `Changed to ${chosenChar.name}`
+                              : `Change to ${chosenChar.name}`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowing({
+                                preset: 'you_are',
+                                headline: 'You are',
+                                characterIds: [chosenChar.id],
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show Card to {s.name}</span>
+                          </button>
+                        </>
+                      )}
+
+                      {/* Summoner one-tap Make Evil <Demon> */}
+                      {sourceChar?.id === 'summoner' && chosenChar && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={s.characterId === chosenChar.id && s.alignment === 'evil'}
+                            onClick={() =>
+                              dispatch({
+                                type: 'CHANGE_SEAT_ROLE',
+                                seatIndex: s.index,
+                                characterId: chosenChar.id,
+                                resetAlignment: true,
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#2A1118] border border-[#E02847]/70 text-xs font-bold text-[#F2EAD8] hover:bg-[#E02847]/30 disabled:opacity-50"
+                          >
+                            {s.characterId === chosenChar.id && s.alignment === 'evil'
+                              ? `Evil ${chosenChar.name} Set`
+                              : `Make Evil ${chosenChar.name}`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowing({
+                                preset: 'you_are',
+                                headline: 'You are',
+                                subtext: 'You are Evil',
+                                characterIds: [chosenChar.id],
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show Card to {s.name}</span>
+                          </button>
+                        </>
+                      )}
+
+                      {/* Gambler wrong-guess one-tap Mark Gambler Dead */}
+                      {sourceChar?.id === 'gambler' &&
+                        gamblerCorrect === false &&
+                        actingSeat &&
+                        !actingSeat.isDead && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispatch({ type: 'TOGGLE_DEAD', seatIndex: actingSeat.index })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Skull className="w-3.5 h-3.5" />
+                            <span>Mark {actingSeat.name} Dead</span>
+                          </button>
+                        )}
+
+                      {/* Cerenovus / generic Player + Character one-tap Set Mad & Show Card */}
+                      {chosenChar &&
+                        sourceChar?.id !== 'pithag' &&
+                        sourceChar?.id !== 'gambler' &&
+                        sourceChar?.id !== 'summoner' && (() => {
+                          const madSet = s.madCharacterId === chosenChar.id;
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                disabled={madSet}
+                                onClick={() =>
+                                  dispatch({
+                                    type: 'SET_MAD_ROLE',
+                                    seatIndex: s.index,
+                                    madCharacterId: chosenChar.id,
+                                  })
+                                }
+                                className={[
+                                  'px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors',
+                                  madSet
+                                    ? 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B] cursor-default'
+                                    : 'bg-[#241B2F] border-[#C084FC]/70 text-[#D8B4FE] hover:border-[#C084FC]',
+                                ].join(' ')}
+                              >
+                                {madSet ? (
+                                  <Check className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Plus className="w-3.5 h-3.5" />
+                                )}
+                                <span>
+                                  {madSet
+                                    ? `Mad as ${chosenChar.name} Set`
+                                    : `Set Mad as ${chosenChar.name}`}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowing({
+                                    preset: 'selected_you',
+                                    headline: 'This character selected you',
+                                    subtext: `You are mad that you are ${chosenChar.name}`,
+                                    characterIds: sourceChar
+                                      ? [sourceChar.id, chosenChar.id]
+                                      : [chosenChar.id],
+                                  })
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Show Card to {s.name}</span>
+                              </button>
+                            </>
+                          );
+                        })()}
+
+                      {/* Ravenkeeper one-tap show target character */}
+                      {sourceChar?.id === 'ravenkeeper' && targetChar && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowing({
+                              preset: 'this_player_is',
+                              headline: 'This player is',
+                              playerNames: [`#${s.index + 1} ${s.name}`],
+                              characterIds: [targetChar.id],
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Show &quot;{targetChar.name}&quot; Card</span>
+                        </button>
+                      )}
+
+                      {/* Professor one-tap Revive dead Townsfolk */}
+                      {sourceChar?.id === 'professor' &&
+                        s.isDead &&
+                        targetChar?.team === 'townsfolk' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispatch({ type: 'TOGGLE_DEAD', seatIndex: s.index })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#2E9E6B] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Revive {s.name}</span>
+                          </button>
+                        )}
+
+                      {/* Snake Charmer one-tap swap with Demon (+ Poison) */}
+                      {sourceChar?.id === 'snakecharmer' &&
+                        isDemonTarget &&
+                        actingSeat &&
+                        actingSeat.index !== s.index && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispatch({
+                                type: 'SWAP_CHARACTERS',
+                                seatA: actingSeat.index,
+                                seatB: s.index,
+                                swapAlignments: true,
+                                poisonSeatB: true,
+                                sourceCharacterId: 'snakecharmer',
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold"
+                          >
+                            Swap with Demon (+ Poison)
+                          </button>
+                        )}
+
+                      {/* Ogre one-tap flip Evil if target is Evil */}
+                      {sourceChar?.id === 'ogre' &&
+                        s.alignment === 'evil' &&
+                        actingSeat &&
+                        actingSeat.alignment !== 'evil' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              dispatch({
+                                type: 'FLIP_ALIGNMENT',
+                                seatIndex: actingSeat.index,
+                                alignment: 'evil',
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold"
+                          >
+                            Make {actingSeat.name} Evil
+                          </button>
+                        )}
+
+                      {/* Harpy one-tap Show Card to 1st player */}
+                      {sourceChar?.id === 'harpy' &&
+                        orderIdx === 0 &&
+                        chosenSeats.length === 2 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowing({
+                                preset: 'selected_you',
+                                headline: 'This character selected you',
+                                subtext: 'Tomorrow, you are mad this player is Evil',
+                                characterIds: ['harpy'],
+                                playerNames: [
+                                  `#${chosenSeats[1].index + 1} ${chosenSeats[1].name}`,
+                                ],
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show Harpy Card to {s.name}</span>
+                          </button>
+                        )}
+
                       {suggestedReminders.slice(0, 4).map((label) => {
                         const alreadyAttached = s.reminders.some(
                           (r) =>
@@ -494,7 +1171,7 @@ export function FlashCardOverlay({
                         );
                       })}
 
-                      {!s.isDead && isLethalRole && (
+                      {!s.isDead && isLethalRole && sourceChar?.id !== 'gambler' && (
                         <button
                           type="button"
                           onClick={() =>
@@ -618,12 +1295,21 @@ export function FlashCardOverlay({
   const handleLaunchPreset = () => {
     if (preset === 'pick_player') {
       setPlayerPickedIndices([]);
+      setPlayerPickedCharIds([]);
       setPickStage('selecting');
       setShowing({
         preset: 'pick_player',
-        headline: customText.trim() || 'Choose who dies tonight',
+        headline:
+          customText.trim() ||
+          (pickerCharOnly
+            ? 'Choose a character'
+            : pickerPickChar
+              ? 'Choose a player & a character'
+              : 'Choose who dies tonight'),
         pickerMax,
         pickerAliveOnly,
+        pickerPickCharacter: pickerPickChar,
+        pickerCharacterOnly: pickerCharOnly,
       });
       return;
     }
@@ -784,6 +1470,30 @@ export function FlashCardOverlay({
                       className="accent-[#C8A253] w-3.5 h-3.5"
                     />
                     <span>Living players only</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs text-[#F2EAD8] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pickerPickChar}
+                      onChange={(e) => {
+                        setPickerPickChar(e.target.checked);
+                        if (e.target.checked) setPickerCharOnly(false);
+                      }}
+                      className="accent-[#C084FC] w-3.5 h-3.5"
+                    />
+                    <span>Also pick a character (e.g. Cerenovus / Pit-Hag)</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs text-[#F2EAD8] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pickerCharOnly}
+                      onChange={(e) => {
+                        setPickerCharOnly(e.target.checked);
+                        if (e.target.checked) setPickerPickChar(false);
+                      }}
+                      className="accent-[#38BDF8] w-3.5 h-3.5"
+                    />
+                    <span>Character only (e.g. Ojo / Philosopher / Courtier)</span>
                   </label>
                 </div>
               </div>

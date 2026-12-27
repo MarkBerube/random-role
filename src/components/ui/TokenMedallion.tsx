@@ -5,6 +5,8 @@ import { Flame, Skull } from 'lucide-react';
 interface TokenMedallionProps {
   character?: Character;
   perceivedCharacter?: Character;
+  madCharacter?: Character;
+  abilityCharacter?: Character;
   alignmentOverride?: Alignment;
   size?: number;
   isDead?: boolean;
@@ -18,6 +20,8 @@ interface TokenMedallionProps {
 export function TokenMedallion({
   character,
   perceivedCharacter,
+  madCharacter,
+  abilityCharacter,
   alignmentOverride,
   size = 76,
   isDead = false,
@@ -39,6 +43,8 @@ export function TokenMedallion({
   const sigilPx = Math.max(20, Math.round(size * 0.4));
   const compact = size < 66;
   const showPerceived = Boolean(perceivedCharacter && size >= 48);
+  const showMad = Boolean(madCharacter && size >= 44);
+  const showAbility = Boolean(abilityCharacter && size >= 44);
   const showAlignmentPip =
     alignmentOverride !== undefined &&
     (team === 'traveller' ||
@@ -101,7 +107,33 @@ export function TokenMedallion({
         </span>
       )}
 
-      {subtitle && !perceivedCharacter && !compact && (
+      {/* Mad role sub-label (Pixie / Cerenovus) */}
+      {showMad && madCharacter && (
+        <span
+          title={`Mad as ${madCharacter.name}`}
+          className={[
+            'px-1 leading-none text-[#D8B4FE] font-medium truncate max-w-[92%]',
+            compact ? 'text-[8px]' : 'text-[9px]',
+          ].join(' ')}
+        >
+          Mad: {madCharacter.name}
+        </span>
+      )}
+
+      {/* Granted ability sub-label (Alchemist / Philosopher / Boffin / Cannibal / Apprentice / Pixie) */}
+      {showAbility && abilityCharacter && (
+        <span
+          title={`Has ${abilityCharacter.name} ability`}
+          className={[
+            'px-1 leading-none text-[#38BDF8] font-medium truncate max-w-[92%]',
+            compact ? 'text-[8px]' : 'text-[9px]',
+          ].join(' ')}
+        >
+          Has: {abilityCharacter.name}
+        </span>
+      )}
+
+      {subtitle && !perceivedCharacter && !madCharacter && !abilityCharacter && !compact && (
         <span className="px-1 text-[9px] leading-none text-[#ABA293] truncate max-w-[90%]">
           {subtitle}
         </span>

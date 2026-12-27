@@ -423,6 +423,12 @@ export function TownSquareRing({
           const perceived = seat.perceivedCharacterId
             ? resolveCharacter(seat.perceivedCharacterId, customChars)
             : undefined;
+          const madChar = seat.madCharacterId
+            ? resolveCharacter(seat.madCharacterId, customChars)
+            : undefined;
+          const abilityChar = seat.abilityCharacterId
+            ? resolveCharacter(seat.abilityCharacterId, customChars)
+            : undefined;
           const isOnBlock = onTheBlockNom?.nomineeIndex === seat.index;
 
           return (
@@ -435,6 +441,8 @@ export function TownSquareRing({
                 <TokenMedallion
                   character={char}
                   perceivedCharacter={perceived}
+                  madCharacter={madChar}
+                  abilityCharacter={abilityChar}
                   alignmentOverride={seat.alignment}
                   size={layout.tokenSize}
                   isDead={seat.isDead}

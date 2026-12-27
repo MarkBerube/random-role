@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Crosshair, Eye, Info, RotateCcw } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
-import { resolveCharacter } from '../../data/catalog';
+import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { getBaseDistribution } from '../../engine/distribution';
 import { buildNightSteps } from '../../engine/nightOrder';
 import { useGame } from '../../state/GameContext';
@@ -44,8 +44,27 @@ const ALIVE_ONLY_PICKERS = new Set([
   'lycanthrope',
   'harlot',
 ]);
-const NON_PLAYER_PICK_DEMONS = new Set([
+const DEAD_ONLY_PICKERS = new Set(['professor', 'bonecollector']);
+const NOT_SELF_PICKERS = new Set([
+  'monk',
+  'butler',
+  'bureaucrat',
+  'thief',
+  'chambermaid',
+  'dreamer',
+  'seamstress',
+  'ogre',
+]);
+const NO_TRAVELLER_PICKERS = new Set(['dreamer']);
+const CHARACTER_ONLY_PICKERS = new Set([
   'ojo',
+  'philosopher',
+  'courtier',
+  'engineer',
+  'hatter',
+]);
+const FIRST_NIGHT_NO_PICK = new Set(['godfather', 'lordoftyphon', 'summoner']);
+const NON_PLAYER_PICK_DEMONS = new Set([
   'leviathan',
   'riot',
   'yaggababble',
@@ -56,6 +75,7 @@ const PLAYER_PICKING_ROLES = new Set([
   'poisoner',
   'monk',
   'fortuneteller',
+  'ravenkeeper',
   'butler',
   'imp',
   // BMR
@@ -87,14 +107,12 @@ const PLAYER_PICKING_ROLES = new Set([
   'barber',
   // Carousel & Travellers
   'acrobat',
-  'balloonist',
-  'cultleader',
   'huntsman',
   'lycanthrope',
   'nightwatchman',
-  'pixie',
   'preacher',
   'villageidiot',
+  'ogre',
   'fearmonger',
   'harpy',
   'summoner',
@@ -104,7 +122,6 @@ const PLAYER_PICKING_ROLES = new Set([
   'lilmonsta',
   'lleech',
   'lordoftyphon',
-  'barista',
   'bonecollector',
   'bureaucrat',
   'harlot',
@@ -227,6 +244,81 @@ export function NightOrderDrawer({
       return;
     }
 
+    if (stepId === 'pixie') {
+      const pixieWithMad = state.seats.find(
+        (s) => s.characterId === 'pixie' && s.madCharacterId
+      );
+      if (pixieWithMad?.madCharacterId) {
+        onLaunchFlashCard({
+          preset: 'you_are',
+          headline: 'Pixie — You are mad as',
+          subtext: 'In-play Townsfolk',
+          characterIds: [pixieWithMad.madCharacterId],
+        });
+        return;
+      }
+    }
+
+    if (stepId === 'mezepheles') {
+      const mezSeat = state.seats.find(
+        (s) => s.characterId === 'mezepheles' && s.notes.trim()
+      );
+      if (mezSeat) {
+        onLaunchFlashCard({
+          preset: 'custom',
+          headline: 'Your secret word is',
+          subtext: mezSeat.notes.trim(),
+          characterIds: ['mezepheles'],
+        });
+        return;
+      }
+    }
+
+    if (stepId === 'yaggababble') {
+      const yagSeat = state.seats.find(
+        (s) => s.characterId === 'yaggababble' && s.notes.trim()
+      );
+      if (yagSeat) {
+        onLaunchFlashCard({
+          preset: 'custom',
+          headline: 'Your secret phrase is',
+          subtext: yagSeat.notes.trim(),
+          characterIds: ['yaggababble'],
+        });
+        return;
+      }
+    }
+
+    if (stepId === 'boffin') {
+      const demonWithBoffin = state.seats.find(
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' &&
+          s.abilityCharacterId
+      );
+      if (demonWithBoffin?.abilityCharacterId) {
+        onLaunchFlashCard({
+          preset: 'you_are',
+          headline: 'Boffin — Demon has this ability',
+          characterIds: [demonWithBoffin.abilityCharacterId],
+        });
+        return;
+      }
+    }
+
+    if (stepId === 'alchemist' || stepId === 'apprentice') {
+      const grantedSeat = state.seats.find(
+        (s) => s.characterId === stepId && s.abilityCharacterId
+      );
+      if (grantedSeat?.abilityCharacterId) {
+        onLaunchFlashCard({
+          preset: 'you_are',
+          headline: `${title} — You have this ability`,
+          characterIds: [grantedSeat.abilityCharacterId],
+        });
+        return;
+      }
+    }
+
     // Never expose "Lunatic" on a card shown to the Lunatic — show their perceived Demon instead!
     const { effectiveId, char } = resolveEffectiveRoleForLunatic(stepId);
     onLaunchFlashCard({
@@ -240,6 +332,51 @@ export function NightOrderDrawer({
   const launchTargetPicker = (stepId: string, team?: string) => {
     const { effectiveId, char } = resolveEffectiveRoleForLunatic(stepId);
     const effectiveTeam = char?.team ?? team;
+
+    const scriptCharObjs = sortCharactersSAO(
+      (state.activeScript?.characterIds ?? [])
+        .map((id) => resolveCharacter(id, customChars))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+    );
+
+    // Character-only silent pickers (Ojo, Philosopher, Courtier, Engineer, Hatter)
+    if (CHARACTER_ONLY_PICKERS.has(effectiveId)) {
+      let headline = 'Choose a character';
+      let pickerCharacterIds = scriptCharObjs.map((c) => c.id);
+      let pickerCharMax = 1;
+
+      if (effectiveId === 'ojo') {
+        headline = 'Choose a character to die';
+      } else if (effectiveId === 'philosopher') {
+        headline = 'Choose a good character to gain';
+        pickerCharacterIds = scriptCharObjs
+          .filter((c) => c.team === 'townsfolk' || c.team === 'outsider')
+          .map((c) => c.id);
+      } else if (effectiveId === 'courtier') {
+        headline = 'Choose a character to make Drunk';
+      } else if (effectiveId === 'engineer') {
+        headline = 'Choose Minion(s) or Demon to put in play';
+        pickerCharacterIds = scriptCharObjs
+          .filter((c) => c.team === 'minion' || c.team === 'demon')
+          .map((c) => c.id);
+        pickerCharMax = 3;
+      } else if (effectiveId === 'hatter') {
+        headline = 'Choose a new Minion or Demon character';
+        pickerCharacterIds = scriptCharObjs
+          .filter((c) => c.team === 'minion' || c.team === 'demon')
+          .map((c) => c.id);
+      }
+
+      onLaunchFlashCard({
+        preset: 'pick_player',
+        headline,
+        pickerSourceCharacterId: stepId,
+        pickerCharacterOnly: true,
+        pickerCharMax,
+        pickerCharacterIds,
+      });
+      return;
+    }
 
     const nonTravCount = state.seats.filter((s) => !s.isTraveller).length || state.seats.length;
     const kazaliMinions = Math.max(1, Math.min(3, getBaseDistribution(nonTravCount).minion));
@@ -257,10 +394,58 @@ export function NightOrderDrawer({
       EXACT_MULTI_PICK.has(effectiveId) ||
       (effectiveId === 'kazali' && nightTab === 'first' && pickerMax > 1);
     const pickerAliveOnly = ALIVE_ONLY_PICKERS.has(effectiveId);
+    const pickerDeadOnly = DEAD_ONLY_PICKERS.has(effectiveId);
+    const pickerExcludeTravellers = NO_TRAVELLER_PICKERS.has(effectiveId);
+
+    // Exclude acting player's own seat for explicit "(not yourself)" abilities when uniquely seated
+    let pickerExcludeSeatIndices: number[] | undefined;
+    if (NOT_SELF_PICKERS.has(effectiveId)) {
+      const actingSeats = state.seats.filter(
+        (s) =>
+          s.characterId === stepId ||
+          s.abilityCharacterId === stepId ||
+          ((s.characterId === 'drunk' || s.characterId === 'marionette') &&
+            s.perceivedCharacterId === stepId)
+      );
+      if (actingSeats.length === 1) {
+        pickerExcludeSeatIndices = [actingSeats[0].index];
+      }
+    }
 
     let headline = 'Choose a player';
-    if (effectiveId === 'lilmonsta') {
+    let pickerPickCharacter = false;
+    let pickerCharacterIds: string[] | undefined;
+
+    if (effectiveId === 'cerenovus') {
+      headline = 'Choose a player & a good character';
+      pickerPickCharacter = true;
+      pickerCharacterIds = scriptCharObjs
+        .filter((c) => c.team === 'townsfolk' || c.team === 'outsider' || c.id === 'goblin')
+        .map((c) => c.id);
+    } else if (effectiveId === 'pithag') {
+      headline = 'Choose a player & a character they become';
+      pickerPickCharacter = true;
+      pickerCharacterIds = scriptCharObjs.map((c) => c.id);
+    } else if (effectiveId === 'gambler') {
+      headline = 'Choose a player & guess their character';
+      pickerPickCharacter = true;
+      pickerCharacterIds = scriptCharObjs.map((c) => c.id);
+    } else if (effectiveId === 'summoner') {
+      headline = 'Choose a player & the Demon they become';
+      pickerPickCharacter = true;
+      pickerCharacterIds = scriptCharObjs
+        .filter((c) => c.team === 'demon')
+        .map((c) => c.id);
+    } else if (effectiveId === 'lilmonsta') {
       headline = "Choose who babysits Lil' Monsta";
+    } else if (effectiveId === 'lleech' && nightTab === 'first') {
+      headline = 'Choose your Lleech Host';
+    } else if (effectiveId === 'professor' || effectiveId === 'bonecollector') {
+      headline = 'Choose a dead player';
+    } else if (effectiveId === 'ravenkeeper') {
+      headline = 'Choose a player to learn their character';
+    } else if (effectiveId === 'ogre') {
+      headline = 'Choose a player to match alignment';
     } else if (effectiveId === 'kazali' && nightTab === 'first') {
       headline = `Choose ${pickerMax} player${pickerMax === 1 ? '' : 's'} to become Minions`;
     } else if (effectiveTeam === 'demon' && nightTab === 'other' && !NON_PLAYER_PICK_DEMONS.has(effectiveId)) {
@@ -280,13 +465,20 @@ export function NightOrderDrawer({
       pickerMax,
       pickerExact,
       pickerAliveOnly,
+      pickerDeadOnly,
+      pickerExcludeTravellers,
+      pickerExcludeSeatIndices,
       pickerSourceCharacterId: stepId,
+      pickerPickCharacter,
+      pickerCharacterIds,
     });
   };
 
   const shouldShowPickButton = (stepId: string, isMeta?: boolean): boolean => {
     if (isMeta || state.seats.length === 0) return false;
     const { effectiveId } = resolveEffectiveRoleForLunatic(stepId);
+    if (nightTab === 'first' && FIRST_NIGHT_NO_PICK.has(effectiveId)) return false;
+    if (CHARACTER_ONLY_PICKERS.has(effectiveId)) return true;
     if (NON_PLAYER_PICK_DEMONS.has(effectiveId)) return false;
     return PLAYER_PICKING_ROLES.has(effectiveId);
   };

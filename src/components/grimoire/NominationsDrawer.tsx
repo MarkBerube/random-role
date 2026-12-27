@@ -189,9 +189,32 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
       'God of Ug active: player marked "Ug Hat" speaks 1-syllable words and votes twice (x2).'
     );
   }
+  if (state.seats.some((s) => s.characterId === 'beggar' && !s.isDead)) {
+    votingRuleNotes.push(
+      'Beggar in play: must use a vote token to vote (dead players may donate their ghost vote to Beggar to reveal their alignment); Beggar is always sober & healthy.'
+    );
+  }
+  if (
+    state.executedTodayIndex === null &&
+    state.seats.some((s) => s.characterId === 'vortox' && !s.isDead && !isSeatDroisoned(s))
+  ) {
+    votingRuleNotes.push(
+      'Vortox in play: if NO execution happens today, Evil wins immediately!'
+    );
+  }
   if (state.seats.some((s) => s.characterId === 'organgrinder' && !s.isDead && !isSeatDroisoned(s))) {
     votingRuleNotes.push(
       'Organ Grinder in play: players vote with eyes closed and the vote tally is kept secret.'
+    );
+  }
+  if (state.seats.some((s) => s.characterId === 'vizier' && !s.isDead && !isSeatDroisoned(s))) {
+    votingRuleNotes.push(
+      'Vizier in play: if any Good player voted on a nomination, the Vizier may force an immediate execution.'
+    );
+  }
+  if (state.dayNumber >= 3 && state.seats.some((s) => s.characterId === 'riot' && !s.isDead)) {
+    votingRuleNotes.push(
+      'Riot Day 3: Minions are Riot — nominated players die immediately (no voting) and must nominate an alive player!'
     );
   }
 
@@ -201,9 +224,18 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
   const triggerAlerts: string[] = [];
 
   if (selectedNominator?.reminders.some((r) => r.label.toLowerCase().includes('cursed'))) {
-    triggerAlerts.push(
-      `Witch Cursed: ${selectedNominator.name} dies immediately upon nominating (before voting)!`
-    );
+    const witchActive =
+      aliveCount > 3 &&
+      state.seats.some((s) => s.characterId === 'witch' && !s.isDead && !isSeatDroisoned(s));
+    if (witchActive) {
+      triggerAlerts.push(
+        `Witch Cursed: ${selectedNominator.name} dies immediately upon nominating (before voting)!`
+      );
+    } else {
+      triggerAlerts.push(
+        `Witch Cursed (INACTIVE — 3 or fewer players live or Witch dead/droisoned): ${selectedNominator.name} does NOT die!`
+      );
+    }
   }
   if (
     selectedNominee &&
@@ -253,9 +285,45 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     onTheBlock && !onTheBlock.isStorytellerTarget
       ? state.seats[onTheBlock.nomineeIndex]
       : undefined;
+  // Check alive sober Tea Lady protection (both living neighbors are Good -> neither can die)
+  const protectingTeaLady = (() => {
+    if (!blockSeat || blockSeat.isDead || state.seats.length < 3) return undefined;
+    const n = state.seats.length;
+    for (const tl of state.seats) {
+      if (tl.characterId !== 'tealady' || tl.isDead || isSeatDroisoned(tl)) continue;
+      let cwSeat: (typeof state.seats)[number] | undefined;
+      let ccwSeat: (typeof state.seats)[number] | undefined;
+      for (let step = 1; step < n; step++) {
+        const cand = state.seats[(tl.index + step) % n];
+        if (!cand.isDead) {
+          cwSeat = cand;
+          break;
+        }
+      }
+      for (let step = 1; step < n; step++) {
+        const cand = state.seats[(tl.index - step + n) % n];
+        if (!cand.isDead) {
+          ccwSeat = cand;
+          break;
+        }
+      }
+      if (
+        cwSeat &&
+        ccwSeat &&
+        cwSeat.alignment === 'good' &&
+        ccwSeat.alignment === 'good' &&
+        (blockSeat.index === cwSeat.index || blockSeat.index === ccwSeat.index)
+      ) {
+        return tl;
+      }
+    }
+    return undefined;
+  })();
+
   const blockSuggestsSurvives = Boolean(
     blockSeat &&
       (blockSeat.isDead ||
+        Boolean(protectingTeaLady) ||
         (blockSeat.characterId === 'fool' &&
           !blockSeat.reminders.some((r) => r.label.toLowerCase() === 'no ability')) ||
         (blockSeat.characterId === 'sailor' && !isSeatDroisoned(blockSeat)) ||
@@ -274,6 +342,25 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     );
   }
   if (blockSeat) {
+    if (protectingTeaLady) {
+      executionAlerts.push(
+        `Tea Lady protection: both living neighbors of ${protectingTeaLady.name} are Good — ${blockSeat.name} cannot die by execution (use Execute Survives)!`
+      );
+    }
+    if (blockSeat.characterId === 'lleech') {
+      executionAlerts.push(
+        'Lleech: cannot die unless their Poisoned Host is dead (use Execute Survives)!'
+      );
+    }
+    if (
+      blockSeat.reminders.some(
+        (r) => r.sourceCharacterId === 'lleech' && r.label.toLowerCase().includes('poison')
+      )
+    ) {
+      executionAlerts.push(
+        `Lleech Host on the Block: executing & killing ${blockSeat.name} also kills the Lleech (Good wins immediately)!`
+      );
+    }
     if (blockSeat.characterId === 'saint' && !isSeatDroisoned(blockSeat)) {
       executionAlerts.push('Saint: Good loses immediately if Saint dies by execution!');
     }

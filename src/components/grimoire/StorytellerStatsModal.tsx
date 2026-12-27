@@ -94,13 +94,15 @@ export function StorytellerStatsModal({
     nonTravTotal >= 5 &&
     nonTravEvil >= baseDist.minion + baseDist.demon + 1;
 
-  // Droisoned & Disguised seats
+  // Droisoned, Disguised, Mad & Granted-Ability seats
   const impairedSeats = seats.filter(
     (s) =>
       isSeatDroisoned(s) ||
       s.characterId === 'drunk' ||
       s.characterId === 'marionette' ||
-      s.characterId === 'lunatic'
+      s.characterId === 'lunatic' ||
+      Boolean(s.madCharacterId) ||
+      Boolean(s.abilityCharacterId)
   );
 
   // Active reminder tokens across circle
@@ -388,35 +390,45 @@ export function StorytellerStatsModal({
           <section className="rounded-xl bg-[#181620] border border-[#C8A253]/20 p-3.5 space-y-2">
             <h3 className="text-xs font-bold text-[#C8A253] flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Droisoned &amp; Disguised ({impairedSeats.length})</span>
+              <span>Droisoned, Disguised, Mad &amp; Granted ({impairedSeats.length})</span>
             </h3>
             {impairedSeats.length === 0 ? (
-              <p className="text-xs text-[#ABA293]">No players are currently drunk, poisoned, or disguised.</p>
+              <p className="text-xs text-[#ABA293]">No players are currently drunk, poisoned, disguised, mad, or holding a granted ability.</p>
             ) : (
               <ul className="space-y-1 text-xs">
-                {impairedSeats.map((s) => (
-                  <li key={s.index}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onSelectSeat(s.index);
-                      }}
-                      className="text-left hover:underline text-[#F2EAD8]"
-                    >
-                      <strong>
-                        #{s.index + 1} {s.name}
-                      </strong>{' '}
-                      <span className="text-[#ABA293]">
-                        ({resolveCharacter(s.characterId, customChars)?.name ?? s.characterId}
-                        {s.reminders.length > 0
-                          ? ` · ${s.reminders.map((r) => r.label).join(', ')}`
-                          : ''}
-                        )
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                {impairedSeats.map((s) => {
+                  const madName = s.madCharacterId
+                    ? resolveCharacter(s.madCharacterId, customChars)?.name ?? s.madCharacterId
+                    : null;
+                  const abilityName = s.abilityCharacterId
+                    ? resolveCharacter(s.abilityCharacterId, customChars)?.name ?? s.abilityCharacterId
+                    : null;
+                  return (
+                    <li key={s.index}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onSelectSeat(s.index);
+                        }}
+                        className="text-left hover:underline text-[#F2EAD8]"
+                      >
+                        <strong>
+                          #{s.index + 1} {s.name}
+                        </strong>{' '}
+                        <span className="text-[#ABA293]">
+                          ({resolveCharacter(s.characterId, customChars)?.name ?? s.characterId}
+                          {madName ? ` · Mad as ${madName}` : ''}
+                          {abilityName ? ` · Has ${abilityName} ability` : ''}
+                          {s.reminders.length > 0
+                            ? ` · ${s.reminders.map((r) => r.label).join(', ')}`
+                            : ''}
+                          )
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
 

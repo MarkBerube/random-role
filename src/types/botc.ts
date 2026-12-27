@@ -82,6 +82,8 @@ export interface Seat {
   name: string;
   characterId: string;
   perceivedCharacterId?: string;
+  madCharacterId?: string;
+  abilityCharacterId?: string;
   alignment: Alignment;
   isDead: boolean;
   hasGhostVote: boolean;
@@ -130,7 +132,14 @@ export interface FlashCardPayload {
   pickerMax?: number;
   pickerSourceCharacterId?: string;
   pickerAliveOnly?: boolean;
+  pickerDeadOnly?: boolean;
+  pickerExcludeTravellers?: boolean;
+  pickerExcludeSeatIndices?: number[];
   pickerExact?: boolean;
+  pickerPickCharacter?: boolean;
+  pickerCharacterOnly?: boolean;
+  pickerCharMax?: number;
+  pickerCharacterIds?: string[];
 }
 
 export type GamePhase =

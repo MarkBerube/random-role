@@ -96,6 +96,14 @@ function sanitizeSeats(raw: unknown): Seat[] {
         typeof item.perceivedCharacterId === 'string' && item.perceivedCharacterId.trim()
           ? item.perceivedCharacterId
           : undefined,
+      madCharacterId:
+        typeof item.madCharacterId === 'string' && item.madCharacterId.trim()
+          ? item.madCharacterId
+          : undefined,
+      abilityCharacterId:
+        typeof item.abilityCharacterId === 'string' && item.abilityCharacterId.trim()
+          ? item.abilityCharacterId
+          : undefined,
       alignment,
       isDead: Boolean(item.isDead),
       hasGhostVote: typeof item.hasGhostVote === 'boolean' ? item.hasGhostVote : true,
