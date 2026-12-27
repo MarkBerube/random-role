@@ -747,12 +747,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         const lostDemonBoffinAbility =
           resolveCharacter(s.characterId, customChars)?.team === 'demon' &&
           nextChar?.team !== 'demon';
-        const nextReminders = wasDisguisedRole
-          ? s.reminders.filter((r) => {
-              const l = r.label.toLowerCase();
-              return l !== 'is the drunk' && l !== 'is the marionette';
-            })
-          : s.reminders;
+        const leftSnakeCharmer =
+          s.characterId === 'snakecharmer' && action.characterId !== 'snakecharmer';
+        const nextReminders = s.reminders.filter((r) => {
+          const l = r.label.toLowerCase();
+          if (wasDisguisedRole && (l === 'is the drunk' || l === 'is the marionette')) return false;
+          if (leftSnakeCharmer && r.sourceCharacterId === 'snakecharmer' && l.includes('poison')) {
+            return false;
+          }
+          return true;
+        });
         return {
           ...s,
           characterId: action.characterId,
@@ -875,16 +879,29 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const disguisedRoles = new Set(['drunk', 'lunatic', 'marionette']);
       const grantedRoles = new Set(['philosopher', 'alchemist', 'cannibal', 'apprentice', 'pixie']);
 
-      const cleanDisguisedReminders = (seat: Seat, nextId: string) =>
-        disguisedRoles.has(seat.characterId) && nextId !== seat.characterId
-          ? seat.reminders.filter((r) => {
-              const l = r.label.toLowerCase();
-              return l !== 'is the drunk' && l !== 'is the marionette';
-            })
-          : [...seat.reminders];
+      const cleanRoleReminders = (seat: Seat, nextId: string) =>
+        seat.reminders.filter((r) => {
+          const l = r.label.toLowerCase();
+          if (
+            disguisedRoles.has(seat.characterId) &&
+            nextId !== seat.characterId &&
+            (l === 'is the drunk' || l === 'is the marionette')
+          ) {
+            return false;
+          }
+          if (
+            seat.characterId === 'snakecharmer' &&
+            nextId !== 'snakecharmer' &&
+            r.sourceCharacterId === 'snakecharmer' &&
+            l.includes('poison')
+          ) {
+            return false;
+          }
+          return true;
+        });
 
-      const aReminders = cleanDisguisedReminders(a, b.characterId);
-      const bReminders = cleanDisguisedReminders(b, a.characterId);
+      const aReminders = cleanRoleReminders(a, b.characterId);
+      const bReminders = cleanRoleReminders(b, a.characterId);
       if (
         action.poisonSeatB &&
         !bReminders.some(

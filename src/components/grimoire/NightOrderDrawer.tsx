@@ -339,6 +339,24 @@ export function NightOrderDrawer({
         .filter((c): c is NonNullable<typeof c> => Boolean(c))
     );
 
+    // Summoner + alive Poppy Grower jinx: Summoner chooses which Demon, Storyteller chooses which player
+    const poppyGrowerAlive = state.seats.some(
+      (s) => s.characterId === 'poppygrower' && !s.isDead && !isSeatDroisoned(s)
+    );
+    if (effectiveId === 'summoner' && poppyGrowerAlive) {
+      onLaunchFlashCard({
+        preset: 'pick_player',
+        headline: 'Choose which Demon to summon (Poppy Grower jinx — ST picks player)',
+        pickerSourceCharacterId: stepId,
+        pickerCharacterOnly: true,
+        pickerCharMax: 1,
+        pickerCharacterIds: scriptCharObjs
+          .filter((c) => c.team === 'demon')
+          .map((c) => c.id),
+      });
+      return;
+    }
+
     // Character-only silent pickers (Ojo, Philosopher, Courtier, Engineer, Hatter)
     if (CHARACTER_ONLY_PICKERS.has(effectiveId)) {
       let headline = 'Choose a character';

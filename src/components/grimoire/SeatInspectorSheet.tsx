@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ALL_CHARACTERS, resolveCharacter } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
+import { isSeatDroisoned } from '../../state/gameReducer';
 import { ModalSheet } from '../ui/ModalSheet';
 import { TEAM_COLORS, TEAM_LABELS } from '../icons/CharacterSigil';
 
@@ -313,6 +314,16 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
               <Gavel className="w-3.5 h-3.5 text-[#E02847]" />
               <span>Execute Today (Madness / Virgin / Vizier)</span>
             </div>
+            {seat.characterId === 'mutant' && isSeatDroisoned(seat) && (
+              <p className="text-[11px] text-[#C8A253] bg-[#1F1A28] border border-[#C8A253]/40 rounded-lg px-2.5 py-1.5">
+                Mutant is droisoned — cannot be executed for Mutant madness while drunk/poisoned.
+              </p>
+            )}
+            {state.executedTodayIndex !== null && (
+              <p className="text-[11px] text-[#ABA293]">
+                Note: an execution already occurred today (only 1 execution per day unless Butcher is active).
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"

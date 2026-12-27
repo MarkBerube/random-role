@@ -488,10 +488,11 @@ export function FlashCardOverlay({
       );
     }
     if (sourceChar?.id === 'barber' && chosenSeats.length === 2) {
-      const hasDemon = chosenSeats.some(
+      // Official Wiki: Demon MAY choose themselves to swap with a non-Demon, just NOT another Demon
+      const demonCountPicked = chosenSeats.filter(
         (s) => resolveCharacter(s.characterId, customChars)?.team === 'demon'
-      );
-      if (hasDemon) {
+      ).length;
+      if (demonCountPicked >= 2) {
         resultHelpers.push(
           'Barber rule warning: The Demon cannot choose another Demon to swap characters!'
         );
@@ -553,6 +554,43 @@ export function FlashCardOverlay({
               ))}
             </div>
           )}
+
+          {sourceChar?.id === 'cerenovus' &&
+            chosenSeats.length > 0 &&
+            (() => {
+              const chosenIdxSet = new Set(chosenSeats.map((x) => x.index));
+              const prevMadSeats = state.seats.filter(
+                (o) =>
+                  Boolean(o.madCharacterId) &&
+                  o.characterId !== 'pixie' &&
+                  !chosenIdxSet.has(o.index)
+              );
+              if (prevMadSeats.length === 0) return null;
+              return (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {prevMadSeats.map((o) => {
+                    const prevName =
+                      resolveCharacter(o.madCharacterId!, customChars)?.name ?? o.madCharacterId;
+                    return (
+                      <button
+                        key={o.index}
+                        type="button"
+                        onClick={() =>
+                          dispatch({
+                            type: 'SET_MAD_ROLE',
+                            seatIndex: o.index,
+                            madCharacterId: undefined,
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-[#181620] border border-[#C084FC]/50 text-xs font-semibold text-[#D8B4FE] hover:border-[#E02847]"
+                      >
+                        Clear previous Mad ({o.name}: {prevName})
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
           {sourceChar?.id === 'barber' && chosenSeats.length === 2 && (
             <div className="flex justify-center">
@@ -634,6 +672,11 @@ export function FlashCardOverlay({
                       ) : (
                         <div className="space-y-2">
                           <div className="text-xs text-[#ABA293]">In play on:</div>
+                          {sourceChar?.id === 'ojo' && holders.every((h) => h.isDead) && (
+                            <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/60 text-[#C8A253]">
+                              Already Dead (still in play): Ojo kill sinks — NO new death tonight!
+                            </div>
+                          )}
                           {holders.map((h) => {
                             const remLabel =
                               sourceChar?.id === 'courtier'
@@ -782,6 +825,17 @@ export function FlashCardOverlay({
                         {gamblerCorrect
                           ? 'ST Ref: CORRECT guess — Gambler lives (adjust for Spy/Recluse/droisoning).'
                           : 'ST Ref: WRONG guess — Gambler dies tonight (adjust for Spy/Recluse/droisoning).'}
+                        {chosenChar && s.perceivedCharacterId === chosenChar.id && (
+                          <div className="mt-1 text-[#C8A253]">
+                            Note: {s.name} thinks they are {chosenChar.name}, but is truly{' '}
+                            {targetChar?.name ?? s.characterId}!
+                          </div>
+                        )}
+                        {(s.characterId === 'recluse' || s.characterId === 'spy') && (
+                          <div className="mt-1 text-[#C8A253]">
+                            Misregistration: {targetChar?.name ?? s.characterId} may register as another character (even if dead) — ST discretion.
+                          </div>
+                        )}
                       </div>
                     )}
                     {pitHagInPlay && chosenChar && (
@@ -789,6 +843,13 @@ export function FlashCardOverlay({
                         {chosenChar.name} is already in play — Pit-Hag makes no change!
                       </div>
                     )}
+                    {sourceChar?.id === 'pithag' &&
+                      !pitHagInPlay &&
+                      chosenChar?.team === 'demon' && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                          Demon created! Deaths tonight are ARBITRARY (Storyteller chooses any number of deaths, including 0).
+                        </div>
+                      )}
                     {sourceChar?.id === 'snakecharmer' && isDemonTarget && (
                       <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
                         DEMON HIT! Swap Snake Charmer &amp; Demon characters and alignments (new Demon is poisoned).

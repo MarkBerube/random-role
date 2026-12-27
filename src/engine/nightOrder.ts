@@ -73,6 +73,9 @@ const DEAD_SOURCE_CLEANUP_IDS = new Set([
   'preacher',
   'lleech',
   'witch',
+  'philosopher',
+  'cerenovus',
+  'harpy',
 ]);
 
 const GENERIC_DUSK_LABELS = [
@@ -740,8 +743,17 @@ export function buildNightSteps(
         warnings.push(`${s.name} is the Lunatic (thinks they are ${ch.name}; fake action)`);
       }
       if (s.abilityCharacterId === ch.id && s.characterId !== ch.id) {
-        const hostName = resolveCharacter(s.characterId, customChars)?.name ?? s.characterId;
+        const hostChar = resolveCharacter(s.characterId, customChars);
+        const hostName = hostChar?.name ?? s.characterId;
         warnings.push(`ST Ref: ${s.name} (${hostName}) wakes via granted ${ch.name} ability.`);
+        const boffinAlive = seats.some(
+          (x) => x.characterId === 'boffin' && !x.isDead && !isSeatDroisoned(x)
+        );
+        if (hostChar?.team === 'demon' && boffinAlive) {
+          warnings.push(
+            `ST Ref (Boffin): ${s.name}'s Boffin ability (${ch.name}) works EVEN IF the Demon is drunk or poisoned.`
+          );
+        }
       }
       if (isSeatSoberAndHealthyByBarista(s)) {
         warnings.push(`${s.name} is Barista Sober & Healthy`);
@@ -822,7 +834,9 @@ export function buildNightSteps(
               lower.includes('poison') ||
               lower.includes('drunk') ||
               (src === 'preacher' && (lower.includes('sermon') || lower.includes('no ability'))) ||
-              (src === 'witch' && lower.includes('cursed'));
+              (src === 'witch' && lower.includes('cursed')) ||
+              ((src === 'cerenovus' || src === 'harpy') &&
+                (lower.includes('mad') || lower === '2nd'));
             if (DEAD_SOURCE_CLEANUP_IDS.has(src) && isDeadSourceCleanableLabel) {
               const sourceSeats = seats.filter((x) => x.characterId === src);
               if (sourceSeats.length > 0 && sourceSeats.every((x) => x.isDead)) {
@@ -849,9 +863,16 @@ export function buildNightSteps(
 
           if (s.madCharacterId && s.characterId !== 'pixie') {
             const madChar = resolveCharacter(s.madCharacterId, customChars);
-            warnings.push(
-              `Check madness: ${s.name} (Mad as ${madChar?.name ?? s.madCharacterId})`
-            );
+            const cerSeats = seats.filter((x) => x.characterId === 'cerenovus');
+            if (cerSeats.length > 0 && cerSeats.every((x) => x.isDead)) {
+              warnings.push(
+                `Dead source (Cerenovus): clear lingering Mad as ${madChar?.name ?? s.madCharacterId} on ${s.name}.`
+              );
+            } else {
+              warnings.push(
+                `Check madness: ${s.name} (Mad as ${madChar?.name ?? s.madCharacterId})`
+              );
+            }
           }
         }
         if (seats.some((s) => s.characterId === 'goon' && !s.isDead)) {
