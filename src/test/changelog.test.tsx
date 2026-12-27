@@ -55,7 +55,7 @@ describe('Changelog Data & Scrollable Modal', () => {
     // Recent and historical entries visible by default
     expect(screen.getAllByText(/Fang Gu Jump/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Flowergirl & Town Crier Day->Night/i)).toBeInTheDocument();
-    expect(screen.getByText(/Voudon voting/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Voudon voting/i).length).toBeGreaterThan(0);
 
     // Filter to Bug Fixes only
     fireEvent.click(screen.getByRole('button', { name: /^Bug Fixes/i }));
@@ -73,7 +73,7 @@ describe('Changelog Data & Scrollable Modal', () => {
     fireEvent.change(search, { target: { value: 'Organ Grinder' } });
     expect(screen.getAllByText(/Organ Grinder \+ Flowergirl/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Demon Bluffs picker/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Voudon voting/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Enforced Voudon voting rules/i)).not.toBeInTheDocument();
 
     // Empty search state
     fireEvent.change(search, { target: { value: 'zzzz-no-such-character' } });

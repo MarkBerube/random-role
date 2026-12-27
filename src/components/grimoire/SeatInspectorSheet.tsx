@@ -12,6 +12,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { ALL_CHARACTERS, resolveCharacter } from '../../data/catalog';
+import { getBaseDistribution } from '../../engine/distribution';
 import { useGame } from '../../state/GameContext';
 import { isSeatDroisoned } from '../../state/gameReducer';
 import { ModalSheet } from '../ui/ModalSheet';
@@ -82,6 +83,7 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
     const activeIds = new Set<string>([
       ...state.seats.map((s) => s.characterId),
       ...state.seats.map((s) => s.perceivedCharacterId).filter((id): id is string => Boolean(id)),
+      ...state.seats.map((s) => s.abilityCharacterId).filter((id): id is string => Boolean(id)),
       ...state.activeFabledIds,
       ...state.activeLoricIds,
       ...(state.hasLilMonsta ? ['lilmonsta'] : []),
@@ -270,6 +272,23 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
           {char?.ability && (
             <p className="text-xs text-[#ABA293] leading-relaxed">{char.ability}</p>
           )}
+          {state.activeFabledIds.includes('spiritofivory') &&
+            seat.alignment === 'good' &&
+            !seat.isTraveller &&
+            (() => {
+              const nonTravSeats = state.seats.filter((s) => !s.isTraveller);
+              const baseDist = getBaseDistribution(nonTravSeats.length || 5);
+              const baseEvil = baseDist.minion + baseDist.demon;
+              const currentEvil = nonTravSeats.filter((s) => s.alignment === 'evil').length;
+              if (currentEvil >= baseEvil + 1) {
+                return (
+                  <p className="text-[11px] font-semibold text-[#C8A253] bg-[#1F1A28] border border-[#C8A253]/45 rounded-lg px-2.5 py-1.5">
+                    Spirit of Ivory limit reached ({currentEvil} Evil vs {baseEvil} base): at most 1 extra Evil player may exist!
+                  </p>
+                );
+              }
+              return null;
+            })()}
         </div>
 
         {/* Quick Life / Death / Ghost Vote Toggles */}

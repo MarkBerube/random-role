@@ -72,7 +72,8 @@ function conflictsWithAny(candidateId: string, chosenIds: Iterable<string>): boo
 
 export function findMutualExclusionConflicts(
   activeIds: string[],
-  hasLilMonsta = false
+  hasLilMonsta = false,
+  customChars: Character[] = []
 ): Jinx[] {
   const set = new Set(activeIds);
   if (hasLilMonsta) set.add('lilmonsta');
@@ -83,6 +84,19 @@ export function findMutualExclusionConflicts(
       id2: 'summoner',
       rule: "Lil' Monsta and Summoner both set 0 Demons in the bag and conflict at setup.",
     });
+  }
+  if (set.has('atheist')) {
+    const evilId = Array.from(set).find((id) => {
+      const t = resolveCharacter(id, customChars)?.team;
+      return t === 'minion' || t === 'demon';
+    });
+    if (evilId) {
+      conflicts.push({
+        id1: 'atheist',
+        id2: evilId,
+        rule: 'Atheist requires 0 Evil characters in the bag.',
+      });
+    }
   }
   return conflicts;
 }
@@ -730,13 +744,17 @@ function autoSubstitutions(
   const inBag = new Set(bag.filter((b) => b.count > 0).map((b) => b.characterId));
 
   if (inBag.has('drunk')) {
-    const unusedTownsfolk = secureShuffle(
-      scriptCharacterIds.filter((id) => {
-        if (inBag.has(id) || id === 'atheist') return false;
-        return resolveCharacter(id, customChars)?.team === 'townsfolk';
-      })
+    const unusedTownsfolk = scriptCharacterIds.filter((id) => {
+      if (inBag.has(id) || id === 'atheist') return false;
+      return resolveCharacter(id, customChars)?.team === 'townsfolk';
+    });
+    const preferred = unusedTownsfolk.filter(
+      (id) =>
+        !(id === 'huntsman' && !inBag.has('damsel')) &&
+        !(id === 'choirboy' && !inBag.has('king'))
     );
-    if (unusedTownsfolk[0]) subs.drunkPerceivedId = unusedTownsfolk[0];
+    const chosen = secureShuffle(preferred.length > 0 ? preferred : unusedTownsfolk)[0];
+    if (chosen) subs.drunkPerceivedId = chosen;
   }
 
   if (inBag.has('lunatic')) {
@@ -791,7 +809,12 @@ export function buildDrawDeck(
 
       if (entry.characterId === 'marionette') {
         hasMarionetteInBag = true;
-        // Mirror physical box: put an extra not-in-play Good token (preferring Townsfolk to avoid skewing Outsider counts!)
+        // Mirror physical box: put an extra not-in-play Good token (preferring Townsfolk that don't require missing setup pairs)
+        const isSafeTownsfolk = (id: string) =>
+          id !== 'atheist' &&
+          resolveCharacter(id, customChars)?.team === 'townsfolk' &&
+          !(id === 'huntsman' && !inBagIds.has('damsel')) &&
+          !(id === 'choirboy' && !inBagIds.has('king'));
         const isEligibleTownsfolk = (id: string) =>
           id !== 'atheist' && resolveCharacter(id, customChars)?.team === 'townsfolk';
         const isEligibleGood = (id: string) => {
@@ -805,8 +828,10 @@ export function buildDrawDeck(
           );
         };
         const extraGood =
+          secureShuffle(scriptCharacterIds.filter((id) => !usedIds.has(id) && isSafeTownsfolk(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => !usedIds.has(id) && isEligibleTownsfolk(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => !usedIds.has(id) && isEligibleGood(id)))[0] ??
+          secureShuffle(scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isSafeTownsfolk(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isEligibleTownsfolk(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isEligibleGood(id)))[0] ??
           secureShuffle(scriptCharacterIds.filter((id) => isEligibleGood(id)))[0] ??
@@ -835,9 +860,19 @@ export function buildDrawDeck(
           usedConfiguredDrunkPerceived = true;
         }
         if (!shown) {
+          const isSafeTownsfolk = (id: string) =>
+            isEligibleTownsfolk(id) &&
+            !(id === 'huntsman' && !inBagIds.has('damsel')) &&
+            !(id === 'choirboy' && !inBagIds.has('king'));
           shown =
             secureShuffle(
+              scriptCharacterIds.filter((id) => !usedIds.has(id) && isSafeTownsfolk(id))
+            )[0] ??
+            secureShuffle(
               scriptCharacterIds.filter((id) => !usedIds.has(id) && isEligibleTownsfolk(id))
+            )[0] ??
+            secureShuffle(
+              scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isSafeTownsfolk(id))
             )[0] ??
             secureShuffle(
               scriptCharacterIds.filter((id) => !deckShownIds.has(id) && isEligibleTownsfolk(id))
@@ -1039,6 +1074,7 @@ export function detectPostDrawPrompts(
     (s) => s.alignment === 'evil' && resolveCharacter(s.characterId, customChars)?.team === 'townsfolk'
   );
   if (hasBountyHunter && !hasEvilTownsfolk) {
+    const hasKazali = seats.some((s) => s.characterId === 'kazali');
     const eligibleTownsfolk = seats
       .filter(
         (s) =>
@@ -1054,7 +1090,9 @@ export function detectPostDrawPrompts(
       warning:
         eligibleTownsfolk.length === 0
           ? 'Bounty Hunter is the only Good Townsfolk seated — no other Townsfolk is available to turn Evil.'
-          : undefined,
+          : hasKazali
+            ? 'Kazali jinx: if the Kazali turns the Bounty Hunter into a Minion on Night 1, do NOT create an Evil Townsfolk.'
+            : undefined,
     });
   }
 

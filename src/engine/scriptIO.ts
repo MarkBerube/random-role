@@ -73,7 +73,10 @@ export function parseScriptJson(rawJson: string): ParsedScriptResult {
           const rules = obj.bootlegger
             .filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
             .map((r) => r.trim());
-          if (rules.length > 0) bootleggerRules = rules;
+          if (rules.length > 0) {
+            bootleggerRules = rules;
+            pushUnique(loricIds, 'bootlegger');
+          }
         }
         continue;
       }
@@ -117,8 +120,10 @@ export function parseScriptJson(rawJson: string): ParsedScriptResult {
           known.team === team &&
           known.ability === trimmedAbility &&
           remindersMatchCatalog &&
-          typeof obj.firstNightReminder !== 'string' &&
-          typeof obj.otherNightReminder !== 'string';
+          (typeof obj.firstNightReminder !== 'string' ||
+            obj.firstNightReminder === known.firstNightReminder) &&
+          (typeof obj.otherNightReminder !== 'string' ||
+            obj.otherNightReminder === known.otherNightReminder);
 
         if (!isIdenticalToCatalog) {
           const custom: Character = {

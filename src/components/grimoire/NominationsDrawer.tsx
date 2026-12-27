@@ -72,7 +72,52 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     }
 
     // Ensure nominee is a valid non-Traveller (or Storyteller when Atheist is on script)
-    if (nomineeIndex === STORYTELLER_NOMINEE_VALUE) {
+    if (
+    selectedNominator &&
+    selectedNominator.characterId === 'princess' &&
+    !selectedNominator.isDead &&
+    state.dayNumber === 1
+  ) {
+    triggerAlerts.push(
+      `Princess (1st day): if ${selectedNominee?.name ?? 'the nominee'} is executed & dies, the Demon does NOT kill tonight!`
+    );
+  }
+  if (
+    selectedNominator?.characterId === 'fearmonger' &&
+    selectedNominee?.reminders.some((r) => r.label.toLowerCase().includes('fear'))
+  ) {
+    triggerAlerts.push(
+      `Fearmonger nominating Fear target (${selectedNominee.name}): if executed, ${selectedNominee.alignment === 'good' ? 'Good' : 'Evil'} loses immediately!`
+    );
+  }
+  if (selectedNominator?.characterId === 'leviathan' && selectedNominee) {
+    if (selectedNominee.characterId === 'soldier' && !isSeatDroisoned(selectedNominee)) {
+      triggerAlerts.push(
+        'Leviathan + Soldier jinx: if the Leviathan nominates and executes the Soldier, GOOD wins immediately!'
+      );
+    }
+    if (
+      selectedNominee.reminders.some(
+        (r) =>
+          (r.sourceCharacterId === 'monk' || r.sourceCharacterId === 'innkeeper') &&
+          (r.label.toLowerCase().includes('safe') || r.label.toLowerCase().includes('protected'))
+      )
+    ) {
+      triggerAlerts.push(
+        'Leviathan + Monk/Innkeeper jinx: if the Leviathan nominates and executes a protected player, GOOD wins immediately!'
+      );
+    }
+    if (
+      selectedNominee.reminders.some(
+        (r) => r.sourceCharacterId === 'exorcist' && r.label.toLowerCase().includes('chosen')
+      )
+    ) {
+      triggerAlerts.push(
+        'Leviathan + Exorcist jinx: if the Leviathan nominates and executes the Exorcist-chosen player, GOOD wins immediately!'
+      );
+    }
+  }
+  if (nomineeIndex === STORYTELLER_NOMINEE_VALUE) {
       if (!hasAtheistOnScript) {
         const firstNonTrav = state.seats.find((s) => !s.isTraveller);
         setNomineeIndex(firstNonTrav?.index ?? 0);
@@ -220,16 +265,65 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     votingRuleNotes.push(
       'Organ Grinder in play: players vote with eyes closed and the vote tally is kept secret.'
     );
+    if (state.seats.some((s) => s.characterId === 'butler' && !s.isDead)) {
+      votingRuleNotes.push(
+        'Organ Grinder + Butler jinx: Butler may raise their hand to vote, but their vote is only counted if their master voted too.'
+      );
+    }
+    if (
+      state.seats.some((s) => s.characterId === 'minstrel') &&
+      state.seats.some((s) =>
+        s.reminders.some((r) => {
+          const l = r.label.toLowerCase();
+          return l.includes('everyone') && l.includes('drunk');
+        })
+      )
+    ) {
+      votingRuleNotes.push(
+        'Organ Grinder + Minstrel jinx: Organ Grinder keeps eyes-closed voting, but the Minstrel keeps their eyes open when voting.'
+      );
+    }
+    if (
+      state.seats.some(
+        (s) =>
+          s.characterId === 'organgrinder' &&
+          s.reminders.some((r) => {
+            const l = r.label.toLowerCase();
+            return (
+              r.sourceCharacterId === 'preacher' &&
+              (l.includes('no ability') || l.includes('sermon'))
+            );
+          })
+      )
+    ) {
+      votingRuleNotes.push(
+        'Organ Grinder + Preacher jinx: Organ Grinder keeps eyes-closed voting, but the Preacher keeps their eyes open when voting.'
+      );
+    }
   }
   if (state.seats.some((s) => s.characterId === 'vizier' && !s.isDead && !isSeatDroisoned(s))) {
     votingRuleNotes.push(
       'Vizier in play: if any Good player voted on a nomination, the Vizier may force an immediate execution.'
     );
   }
+  if (
+    state.dayNumber === 5 &&
+    state.seats.some((s) => s.characterId === 'leviathan' && !s.isDead) &&
+    state.seats.some((s) => s.characterId === 'mayor' && !s.isDead && !isSeatDroisoned(s))
+  ) {
+    votingRuleNotes.push(
+      'Leviathan + Mayor jinx (Day 5): if Leviathan and Mayor are alive on Day 5 and NO execution occurs, Good wins!'
+    );
+  }
   if (state.dayNumber >= 3 && state.seats.some((s) => s.characterId === 'riot' && !s.isDead)) {
     votingRuleNotes.push(
       'Riot Day 3: Minions are Riot — nominated players die immediately (no voting) and must nominate an alive player!'
     );
+    if (state.seats.some((s) => s.characterId === 'mayor' && !s.isDead && !isSeatDroisoned(s))) {
+      votingRuleNotes.push(
+        'Riot + Mayor jinx: Mayor may choose to stop nominations — Good wins if only 1 Riot is alive, otherwise Evil wins.'
+      );
+    }
   }
 
   // Immediate nomination trigger alerts based on currently selected Nominator & Nominee
@@ -275,6 +369,51 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     triggerAlerts.push(
       `Golem nomination: if ${selectedNominee?.name ?? 'the nominee'} is NOT the Demon, they die immediately (no vote) and Golem gets "May Not Nominate".`
     );
+  }
+  if (
+    selectedNominator &&
+    selectedNominator.characterId === 'princess' &&
+    !selectedNominator.isDead &&
+    state.dayNumber === 1
+  ) {
+    triggerAlerts.push(
+      `Princess (1st day): if ${selectedNominee?.name ?? 'the nominee'} is executed & dies, the Demon does NOT kill tonight!`
+    );
+  }
+  if (
+    selectedNominator?.characterId === 'fearmonger' &&
+    selectedNominee?.reminders.some((r) => r.label.toLowerCase().includes('fear'))
+  ) {
+    triggerAlerts.push(
+      `Fearmonger nominating Fear target (${selectedNominee.name}): if executed, ${selectedNominee.alignment === 'good' ? 'Good' : 'Evil'} loses immediately!`
+    );
+  }
+  if (selectedNominator?.characterId === 'leviathan' && selectedNominee) {
+    if (selectedNominee.characterId === 'soldier' && !isSeatDroisoned(selectedNominee)) {
+      triggerAlerts.push(
+        'Leviathan + Soldier jinx: if the Leviathan nominates and executes the Soldier, GOOD wins immediately!'
+      );
+    }
+    if (
+      selectedNominee.reminders.some(
+        (r) =>
+          (r.sourceCharacterId === 'monk' || r.sourceCharacterId === 'innkeeper') &&
+          (r.label.toLowerCase().includes('safe') || r.label.toLowerCase().includes('protected'))
+      )
+    ) {
+      triggerAlerts.push(
+        'Leviathan + Monk/Innkeeper jinx: if the Leviathan nominates and executes a protected player, GOOD wins immediately!'
+      );
+    }
+    if (
+      selectedNominee.reminders.some(
+        (r) => r.sourceCharacterId === 'exorcist' && r.label.toLowerCase().includes('chosen')
+      )
+    ) {
+      triggerAlerts.push(
+        'Leviathan + Exorcist jinx: if the Leviathan nominates and executes the Exorcist-chosen player, GOOD wins immediately!'
+      );
+    }
   }
   if (nomineeIndex === STORYTELLER_NOMINEE_VALUE) {
     // Per Atheist ability: executing the Storyteller wins for Good even if the Atheist is dead
@@ -334,6 +473,9 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     return undefined;
   })();
 
+  const blockIsBabysittingLilMonsta = Boolean(
+    blockSeat?.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
+  );
   const blockSuggestsSurvives = Boolean(
     blockSeat &&
       (blockSeat.isDead ||
@@ -341,6 +483,8 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
         (blockSeat.characterId === 'fool' &&
           !blockSeat.reminders.some((r) => r.label.toLowerCase() === 'no ability')) ||
         (blockSeat.characterId === 'sailor' && !isSeatDroisoned(blockSeat)) ||
+        (blockSeat.characterId === 'vizier' && !blockIsBabysittingLilMonsta) ||
+        blockSeat.characterId === 'zombuul' ||
         blockSeat.characterId === 'lleech' ||
         blockSeat.reminders.some((r) => {
           const l = r.label.toLowerCase();
@@ -390,7 +534,54 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
       );
     }
     if (blockSeat.characterId === 'psychopath' && !isSeatDroisoned(blockSeat)) {
-      executionAlerts.push('Psychopath: plays roshambo before dying — only dies if they lose.');
+      if (blockIsBabysittingLilMonsta) {
+        executionAlerts.push(
+          "Psychopath + Lil' Monsta jinx: Psychopath is babysitting Lil' Monsta and DIES when executed (no roshambo)!"
+        );
+      } else {
+        executionAlerts.push('Psychopath: plays roshambo before dying — only dies if they lose.');
+      }
+    }
+    if (blockSeat.characterId === 'vizier') {
+      if (blockIsBabysittingLilMonsta) {
+        executionAlerts.push(
+          "Vizier + Lil' Monsta jinx: Vizier IS babysitting Lil' Monsta and CAN die by execution!"
+        );
+      } else {
+        executionAlerts.push(
+          'Vizier: cannot die during the day (use Execute Survives)!'
+        );
+      }
+    }
+    if (blockSeat.characterId === 'klutz' && !isSeatDroisoned(blockSeat)) {
+      executionAlerts.push(
+        'Klutz: when they learn they died, they must publicly choose 1 alive player — if Evil, Good loses!'
+      );
+    }
+    if (blockSeat.characterId === 'moonchild' && !isSeatDroisoned(blockSeat)) {
+      executionAlerts.push(
+        'Moonchild: when they learn they died, they must publicly choose 1 alive player — if Good, that player dies tonight.'
+      );
+    }
+    if (blockSeat.characterId === 'plaguedoctor' && !isSeatDroisoned(blockSeat)) {
+      executionAlerts.push(
+        'Plague Doctor: if they die, the Storyteller gains a not-in-play Minion ability.'
+      );
+    }
+    if (blockSeat.characterId === 'hatter' && !isSeatDroisoned(blockSeat)) {
+      executionAlerts.push(
+        'Hatter: if they die today, Minions & Demon wake tonight to choose new Minion & Demon characters.'
+      );
+    }
+    if (blockSeat.characterId === 'barber' && !isSeatDroisoned(blockSeat)) {
+      executionAlerts.push(
+        'Barber: if they die today, the Demon may choose 2 players tonight to swap characters.'
+      );
+    }
+    if (blockSeat.characterId === 'zombuul') {
+      executionAlerts.push(
+        'Zombuul: the 1st time they die, they live (mark Died Once / Dead shroud) and register as dead!'
+      );
     }
     if (
       blockSeat.reminders.some((r) => r.label.toLowerCase().includes('fear')) &&

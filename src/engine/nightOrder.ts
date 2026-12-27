@@ -76,6 +76,7 @@ const DEAD_SOURCE_CLEANUP_IDS = new Set([
   'philosopher',
   'cerenovus',
   'harpy',
+  'fearmonger',
 ]);
 
 const GENERIC_DUSK_LABELS = [
@@ -89,6 +90,19 @@ const GENERIC_DUSK_LABELS = [
   'sober & healthy',
   'act twice',
 ];
+
+const ON_DEATH_TRIGGER_IDS = new Set([
+  'ravenkeeper',
+  'sage',
+  'farmer',
+  'banshee',
+  'barber',
+  'hatter',
+  'sweetheart',
+  'plaguedoctor',
+  'poppygrower',
+  'moonchild',
+]);
 
 function isSeatSoberAndHealthyByBarista(seat: Seat): boolean {
   return seat.reminders.some((r) => {
@@ -302,7 +316,7 @@ function computeReferenceHints(
         hints.push(
           `ST Ref: ${execSeat.name} died by execution (${ch?.name ?? execSeat.characterId} · ${execSeat.alignment === 'evil' ? 'Evil — Cannibal is poisoned!' : 'Good'}).`
         );
-        // Official Cannibal + Princess jinx
+        // Official Cannibal jinxes: Princess, Butler, Zealot, Juggler, Poppy Grower
         if (execSeat.characterId === 'princess' && options.nominations) {
           const cannibalIndices = new Set(matchingSeats.map((s) => s.index));
           const cannibalNomPrincess = options.nominations.some(
@@ -316,6 +330,22 @@ function computeReferenceHints(
               'ST Ref (Cannibal + Princess jinx): Cannibal nominated, executed & killed the Princess today — Demon does NOT kill tonight!'
             );
           }
+        }
+        if (execSeat.characterId === 'butler') {
+          hints.push('ST Ref (Cannibal + Butler jinx): Cannibal learns they gained the Butler ability.');
+        }
+        if (execSeat.characterId === 'zealot') {
+          hints.push('ST Ref (Cannibal + Zealot jinx): Cannibal learns they gained the Zealot ability.');
+        }
+        if (execSeat.characterId === 'juggler') {
+          hints.push(
+            'ST Ref (Cannibal + Juggler jinx): If Juggler guessed on their 1st day and died by execution, living Cannibal learns how many guesses were correct tonight.'
+          );
+        }
+        if (execSeat.characterId === 'poppygrower') {
+          hints.push(
+            'ST Ref (Cannibal + Poppy Grower jinx): If Cannibal later dies or loses the Poppy Grower ability, Evil players learn each other that night.'
+          );
         }
       }
     }
@@ -337,9 +367,18 @@ function computeReferenceHints(
   if (id === 'king' && nightType === 'other') {
     const dead = seats.filter((s) => s.isDead).length;
     const alive = seats.length - dead;
-    hints.push(
-      `ST Ref: ${dead} dead vs ${alive} living (${dead >= alive ? 'Dead >= Living: King learns an alive character!' : 'Dead < Living: King waits unless Riot/Leviathan jinx'}).`
+    const hasLevOrRiot = seats.some(
+      (s) => s.characterId === 'leviathan' || s.characterId === 'riot'
     );
+    if (hasLevOrRiot && dead >= 1) {
+      hints.push(
+        `ST Ref (Leviathan/Riot jinx): ${dead} dead (>= 1) — King learns an alive character tonight!`
+      );
+    } else {
+      hints.push(
+        `ST Ref: ${dead} dead vs ${alive} living (${dead >= alive ? 'Dead >= Living: King learns an alive character!' : 'Dead < Living: King waits unless Riot/Leviathan jinx'}).`
+      );
+    }
   }
 
   if (id === 'pixie' && nightType === 'first') {
@@ -409,6 +448,85 @@ function computeReferenceHints(
       .filter((s) => s.alignment === 'evil')
       .map((s) => `#${s.index + 1} ${s.name}`);
     hints.push(`ST Ref: Evil players: ${evils.join(', ') || 'None'}.`);
+    if (nightType === 'other') {
+      const knownSeat = seats.find((s) =>
+        s.reminders.some(
+          (r) =>
+            r.label.toLowerCase() === 'known' &&
+            (!r.sourceCharacterId || r.sourceCharacterId === 'bountyhunter')
+        )
+      );
+      if (knownSeat) {
+        hints.push(
+          knownSeat.isDead
+            ? `ST Ref: Last Known player (#${knownSeat.index + 1} ${knownSeat.name}) is dead — Bounty Hunter wakes to learn another Evil player!`
+            : `ST Ref: Last Known player (#${knownSeat.index + 1} ${knownSeat.name}) is still alive — Bounty Hunter does NOT wake tonight.`
+        );
+      }
+    }
+  }
+
+  if (id === 'choirboy' && nightType === 'other') {
+    const kingSeat = seats.find((s) => s.characterId === 'king');
+    const demons = seats
+      .filter(
+        (s) =>
+          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+          s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
+      )
+      .map((s) => `#${s.index + 1} ${s.name}`);
+    if (kingSeat) {
+      hints.push(
+        kingSeat.isDead
+          ? `ST Ref: King (#${kingSeat.index + 1} ${kingSeat.name}) is dead — if killed by the Demon tonight, show Choirboy the Demon (${demons.join(', ') || 'None'})!`
+          : `ST Ref: King (#${kingSeat.index + 1} ${kingSeat.name}) is still alive — Choirboy only wakes if King is killed by the Demon.`
+      );
+    }
+  }
+
+  if (id === 'grandmother' && nightType === 'other') {
+    const grandchild = seats.find((s) =>
+      s.reminders.some((r) => r.label.toLowerCase() === 'grandchild')
+    );
+    if (grandchild) {
+      hints.push(
+        grandchild.isDead
+          ? `ST Ref: Grandchild (#${grandchild.index + 1} ${grandchild.name}) is Dead — if killed by the Demon tonight, Grandmother also dies!`
+          : `ST Ref: Grandchild is #${grandchild.index + 1} ${grandchild.name} (Alive).`
+      );
+    }
+  }
+
+  if (id === 'juggler' && nightType === 'other' && (options.dayNumber ?? 2) >= 3) {
+    hints.push(
+      `ST Ref: Night ${options.dayNumber} — Juggler only wakes on Night 2 (unless newly created or Bone Collector).`
+    );
+  }
+
+  if (id === 'vigormortis' && nightType === 'other') {
+    const deadVigoMinions = seats.filter(
+      (s) =>
+        s.isDead &&
+        s.reminders.some(
+          (r) =>
+            r.sourceCharacterId === 'vigormortis' &&
+            r.label.toLowerCase() === 'has ability'
+        )
+    );
+    for (const dm of deadVigoMinions) {
+      const tfNeighbors: string[] = [];
+      const cwIdx = (dm.index + 1) % n;
+      const ccwIdx = (dm.index - 1 + n) % n;
+      for (const nIdx of Array.from(new Set([cwIdx, ccwIdx]))) {
+        const ns = seats[nIdx];
+        if (ns && resolveCharacter(ns.characterId, customChars)?.team === 'townsfolk') {
+          tfNeighbors.push(`#${ns.index + 1} ${ns.name}`);
+        }
+      }
+      hints.push(
+        `ST Ref (Vigormortis): Dead Minion ${dm.name} keeps ability — poison 1 adjacent Townsfolk neighbor (${tfNeighbors.length ? tfNeighbors.join(' or ') : 'no direct Townsfolk neighbors'}).`
+      );
+    }
   }
 
   if (id === 'xaan') {
@@ -537,8 +655,12 @@ export function buildNightSteps(
   const poppyGrowerAlive = seats.some(
     (s) => s.characterId === 'poppygrower' && !s.isDead && !isSeatDroisoned(s)
   );
-  const magicianAlive = seats.some(
-    (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
+  const vizierInPlay = seats.some((s) => s.characterId === 'vizier');
+  const magicianAlive =
+    !vizierInPlay &&
+    seats.some((s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s));
+  const mastermindAlive = seats.some(
+    (s) => s.characterId === 'mastermind' && !s.isDead && !isSeatDroisoned(s)
   );
   const vortoxAlive = seats.some(
     (s) => s.characterId === 'vortox' && !s.isDead && !isSeatDroisoned(s)
@@ -669,9 +791,133 @@ export function buildNightSteps(
       }
     }
 
-    if ((ch.id === 'spy' || ch.id === 'widow') && poppyGrowerAlive) {
+    if (ch.id === 'spy' || ch.id === 'widow') {
+      if (poppyGrowerAlive) {
+        warnings.push(
+          `Poppy Grower jinx: Poppy Grower is alive & sober — ${ch.name} does NOT see the Grimoire!`
+        );
+      }
+      if (magicianAlive) {
+        warnings.push(
+          `Magician jinx: When ${ch.name} sees the Grimoire, the Demon and Magician's character tokens are removed.`
+        );
+      }
+      if (seats.some((s) => s.characterId === 'damsel')) {
+        warnings.push(
+          `Damsel jinx: Because ${ch.name} is (or has been) in play, the Damsel is poisoned.`
+        );
+      }
+    }
+
+    if (ch.id === 'fearmonger' && vizierInPlay) {
       warnings.push(
-        `Poppy Grower jinx: Poppy Grower is alive & sober — ${ch.name} does NOT see the Grimoire!`
+        'Vizier + Fearmonger jinx: The Vizier wakes with the Fearmonger, learns who they choose, and cannot immediately execute that player.'
+      );
+    }
+
+    if (ch.id === 'alhadikhia' && nightType === 'other') {
+      if (mastermindAlive) {
+        warnings.push(
+          'Mastermind jinx: If Al-Hadikhia died by execution while Mastermind is alive, Al-Hadikhia chooses 3 good players tonight (if all 3 choose to live, evil wins; otherwise good wins).'
+        );
+      }
+      if (
+        options.nominations &&
+        options.executedTodayIndex !== undefined &&
+        options.executedTodayIndex !== null &&
+        options.executedDiedToday !== false
+      ) {
+        const nomDay = options.nominationDay ?? Math.max(1, (options.dayNumber ?? 2) - 1);
+        const princessIndices = new Set(
+          seats.filter((s) => s.characterId === 'princess').map((s) => s.index)
+        );
+        if (
+          princessIndices.size > 0 &&
+          options.nominations.some(
+            (nom) =>
+              nom.day === nomDay &&
+              princessIndices.has(nom.nominatorIndex) &&
+              nom.nomineeIndex === options.executedTodayIndex
+          )
+        ) {
+          warnings.push(
+            "Princess jinx: Princess nominated & executed today's kill — no one dies to Al-Hadikhia tonight (if Princess's 1st day)!"
+          );
+        }
+      }
+    }
+
+    if ((ch.id === 'leviathan' || ch.id === 'riot') && nightType === 'other') {
+      const targetIds =
+        ch.id === 'leviathan'
+          ? ['banshee', 'ravenkeeper', 'sage']
+          : ['banshee', 'farmer', 'ravenkeeper', 'sage'];
+      const present = targetIds
+        .filter((tid) => scriptSet.has(tid))
+        .map((tid) => resolveCharacter(tid, customChars)?.name ?? tid);
+      if (present.length > 0) {
+        warnings.push(
+          `${ch.name} jinx (${present.join('/')}): Choose 1 alive good player (different to previous nights) — Banshee dies & gains ability; others use ability without dying.`
+        );
+      }
+    }
+
+    if (ch.id === 'boffin') {
+      const boffinDemons = seats.filter(
+        (s) =>
+          (resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+            s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')) &&
+          Boolean(s.abilityCharacterId)
+      );
+      for (const bd of boffinDemons) {
+        const abId = bd.abilityCharacterId!;
+        const abName = resolveCharacter(abId, customChars)?.name ?? abId;
+        if (['drunk', 'heretic', 'ogre', 'politician'].includes(abId)) {
+          warnings.push(
+            `Boffin jinx: The Demon (${bd.name}) cannot have the ${abName} ability!`
+          );
+        } else if (['cultleader', 'goon'].includes(abId)) {
+          warnings.push(
+            `Boffin jinx: ${bd.name} (${abName}) cannot turn good due to this ability.`
+          );
+        }
+      }
+    }
+
+    if (ch.id === 'alchemist') {
+      for (const alc of matchingSeats) {
+        if (alc.characterId !== 'alchemist' || !alc.abilityCharacterId) continue;
+        const abId = alc.abilityCharacterId;
+        if (abId === 'boffin') {
+          warnings.push(
+            'Alchemist-Boffin jinx: Alchemist does NOT learn what ability the Demon has.'
+          );
+        } else if (abId === 'spy' || abId === 'widow' || abId === 'wraith') {
+          const mName = resolveCharacter(abId, customChars)?.name ?? abId;
+          warnings.push(
+            `Alchemist-${mName} jinx: No ${mName} ability & ${mName} is in play; after each execution, living Alchemist may publicly guess a living player as ${mName} (if right, Demon must choose ${mName} tonight).`
+          );
+        } else if (abId === 'mastermind') {
+          warnings.push(
+            'Alchemist-Mastermind jinx: No Mastermind ability & Mastermind is not in play.'
+          );
+        } else if (abId === 'marionette') {
+          warnings.push(
+            'Alchemist-Marionette jinx: No Marionette ability & Marionette is in play.'
+          );
+        }
+      }
+    }
+
+    if (ch.id === 'lleech' && nightType === 'other' && mastermindAlive) {
+      warnings.push(
+        'Mastermind jinx: If the Lleech host died by execution while Mastermind is alive, the Lleech lives for the Mastermind day but loses their ability.'
+      );
+    }
+
+    if (ch.id === 'vigormortis' && nightType === 'other' && mastermindAlive) {
+      warnings.push(
+        'Mastermind jinx: A Mastermind who has their ability keeps it if the Vigormortis dies.'
       );
     }
 
@@ -754,6 +1000,11 @@ export function buildNightSteps(
       warnings.push(
         'Chambermaid counts Drunk/Lunatic/droisoned wakeups; does NOT count Minion Info, Demon Info, or Al-Hadikhia victim wakeups.'
       );
+      if (scriptSet.has('mathematician')) {
+        warnings.push(
+          'Mathematician jinx: Chambermaid CAN detect if the Mathematician will wake tonight.'
+        );
+      }
     }
 
     if (ch.id === 'hermit') {
@@ -792,15 +1043,32 @@ export function buildNightSteps(
     }
 
     for (const s of matchingSeats) {
-      if (s.isDead) {
+      if (ch.id === 'poppygrower' && nightType === 'other') {
+        if (s.isDead) {
+          warnings.push(
+            `ST Ref: ${s.name} is Dead — if Poppy Grower died today/tonight, wake Evil players to learn each other!`
+          );
+        } else {
+          warnings.push(
+            `ST Ref: ${s.name} is still alive — only wakes on the night they die.`
+          );
+        }
+      } else if (s.isDead) {
         const hasDeadAbility = s.reminders.some((r) => r.label.toLowerCase() === 'has ability');
         if (s.characterId === 'zombuul') {
           warnings.push(`${s.name} registers as Dead (Zombuul still wakes if nobody died today)`);
+        } else if (ON_DEATH_TRIGGER_IDS.has(ch.id) && nightType === 'other') {
+          warnings.push(
+            `ST Ref: ${s.name} is Dead — resolve their on-death trigger if they died today/tonight.`
+          );
         } else if (hasDeadAbility) {
           warnings.push(`${s.name} is Dead (Has Ability: still wakes)`);
         } else {
           warnings.push(`${s.name} is Dead`);
         }
+      }
+      if (s.reminders.some((r) => r.label.toLowerCase() === 'no ability')) {
+        warnings.push(`${s.name} has No Ability (already used or removed by Preacher)`);
       }
       if (s.characterId === 'drunk') {
         warnings.push(`${s.name} is the Drunk (give false/arbitrary info)`);
@@ -881,6 +1149,18 @@ export function buildNightSteps(
             'Goon is alive: the 1st player to actively choose Goon tonight becomes Drunk until dusk and flips Goon to their alignment.'
           );
         }
+        if (vizierInPlay) {
+          if (scriptSet.has('investigator') || scriptSet.has('alsaahir')) {
+            warnings.push(
+              'Vizier jinx (Investigator/Alsaahir on script): Do NOT publicly declare the Vizier is in play.'
+            );
+          }
+          if (seats.some((s) => s.characterId === 'magician')) {
+            warnings.push(
+              'Vizier + Magician jinx: Magician has no ability while Vizier is in play, and is immune to the Vizier.'
+            );
+          }
+        }
       }
 
       if (id === 'dusk' && nightType === 'other') {
@@ -904,6 +1184,7 @@ export function buildNightSteps(
               lower.includes('drunk') ||
               (src === 'preacher' && (lower.includes('sermon') || lower.includes('no ability'))) ||
               (src === 'witch' && lower.includes('cursed')) ||
+              (src === 'fearmonger' && lower.includes('fear')) ||
               ((src === 'cerenovus' || src === 'harpy') &&
                 (lower.includes('mad') || lower === '2nd'));
             if (DEAD_SOURCE_CLEANUP_IDS.has(src) && isDeadSourceCleanableLabel) {
@@ -943,11 +1224,37 @@ export function buildNightSteps(
               );
             }
           }
+
+          if (
+            s.abilityCharacterId &&
+            (resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+              s.reminders.some((r) => r.label.toLowerCase() === 'is the demon'))
+          ) {
+            const bofSeats = seats.filter((x) => x.characterId === 'boffin');
+            if (bofSeats.length > 0 && bofSeats.every((x) => x.isDead)) {
+              const abName = resolveCharacter(s.abilityCharacterId, customChars)?.name ?? s.abilityCharacterId;
+              warnings.push(
+                `Dead source (Boffin): clear lingering granted ability (${abName}) on ${s.name}.`
+              );
+            }
+          }
         }
         if (seats.some((s) => s.characterId === 'goon' && !s.isDead)) {
           warnings.push(
             'Goon is alive: the 1st player to actively choose Goon tonight becomes Drunk until dusk and flips Goon to their alignment.'
           );
+        }
+        if (vizierInPlay) {
+          if (scriptSet.has('investigator') || scriptSet.has('alsaahir')) {
+            warnings.push(
+              'Vizier jinx (Investigator/Alsaahir on script): Do NOT publicly declare the Vizier is in play.'
+            );
+          }
+          if (seats.some((s) => s.characterId === 'magician')) {
+            warnings.push(
+              'Vizier + Magician jinx: Magician has no ability while Vizier is in play, and is immune to the Vizier.'
+            );
+          }
         }
       }
 

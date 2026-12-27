@@ -56,6 +56,19 @@ const LETHAL_PICKER_ROLES = new Set([
   'grandmother',
 ]);
 
+const NON_LETHAL_NIGHT_1_ROLES = new Set(['lleech', 'kazali', 'pukka']);
+const ONCE_PER_GAME_PICKER_ROLES = new Set([
+  'seamstress',
+  'assassin',
+  'professor',
+  'huntsman',
+  'nightwatchman',
+  'courtier',
+  'philosopher',
+  'engineer',
+  'bonecollector',
+]);
+
 const ORDINALS = ['1st', '2nd', '3rd'];
 
 type TargetPickStage = 'selecting' | 'locked' | 'revealed';
@@ -185,10 +198,13 @@ export function FlashCardOverlay({
       .filter((c): c is NonNullable<typeof c> => Boolean(c))
   );
 
-  // Account for alive sober Magician, exclude Marionette from Minions, include Lil' Monsta babysitter in Demons
-  const magicianSeats = state.seats.filter(
-    (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
-  );
+  // Account for alive sober Magician (disabled if Vizier is in play), exclude Marionette from Minions, include Lil' Monsta babysitter in Demons
+  const vizierInPlay = state.seats.some((s) => s.characterId === 'vizier');
+  const magicianSeats = vizierInPlay
+    ? []
+    : state.seats.filter(
+        (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
+      );
   const minionSeats = Array.from(
     new Set([
       ...state.seats.filter(
@@ -256,7 +272,9 @@ export function FlashCardOverlay({
       ? resolveCharacter(showing.pickerSourceCharacterId, customChars)
       : undefined;
     const isLethalRole =
-      !sourceChar || LETHAL_PICKER_ROLES.has(sourceChar.id);
+      !sourceChar ||
+      (LETHAL_PICKER_ROLES.has(sourceChar.id) &&
+        !(state.dayNumber === 1 && NON_LETHAL_NIGHT_1_ROLES.has(sourceChar.id)));
 
     const togglePlayerTarget = (seatIdx: number) => {
       setPlayerPickedIndices((prev) => {
@@ -458,10 +476,23 @@ export function FlashCardOverlay({
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
     const chosenChar = chosenChars[0];
 
-    // Role-specific reminder suggestions (deduplicated)
-    const suggestedReminders: string[] = sourceChar
+    // Role-specific reminder suggestions (deduplicated; exclude actor-self "No Ability" from target buttons unless Preacher)
+    const rawReminders: string[] = sourceChar
       ? Array.from(new Set([...sourceChar.reminders, ...(sourceChar.remindersGlobal ?? [])]))
       : ['Dead'];
+    const suggestedReminders = rawReminders.filter((r) => {
+      const lower = r.toLowerCase();
+      if (lower === 'no ability' && sourceChar?.id !== 'preacher') return false;
+      if (
+        lower === 'dead' &&
+        sourceChar &&
+        state.dayNumber === 1 &&
+        NON_LETHAL_NIGHT_1_ROLES.has(sourceChar.id)
+      ) {
+        return false;
+      }
+      return true;
+    });
     if (isLethalRole && !suggestedReminders.some((r) => r.toLowerCase() === 'dead')) {
       suggestedReminders.unshift('Dead');
     }
@@ -597,6 +628,44 @@ export function FlashCardOverlay({
               );
             })()}
 
+          {sourceChar &&
+            ONCE_PER_GAME_PICKER_ROLES.has(sourceChar.id) &&
+            actingSeat &&
+            (chosenSeats.length > 0 || chosenChars.length > 0) && (() => {
+              const hasNoAbility = actingSeat.reminders.some(
+                (r) => r.label.toLowerCase() === 'no ability'
+              );
+              return (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    disabled={hasNoAbility}
+                    onClick={() =>
+                      dispatch({
+                        type: 'ADD_REMINDER',
+                        seatIndex: actingSeat.index,
+                        label: 'No Ability',
+                        sourceCharacterId: sourceChar.id,
+                      })
+                    }
+                    className={[
+                      'px-4 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5',
+                      hasNoAbility
+                        ? 'bg-[#16231D] border-[#2E9E6B]/60 text-[#2E9E6B]'
+                        : 'bg-[#221F2D] border-[#C8A253]/60 text-[#C8A253] hover:border-[#C8A253]',
+                    ].join(' ')}
+                  >
+                    {hasNoAbility ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                    <span>
+                      {hasNoAbility
+                        ? `${actingSeat.name} Marked No Ability`
+                        : `Mark ${actingSeat.name} No Ability`}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+
           {sourceChar?.id === 'lunatic' && (chosenSeats.length > 0 || chosenChars.length > 0) && (
             <div className="flex justify-center">
               <button
@@ -663,6 +732,22 @@ export function FlashCardOverlay({
                       <div className="font-display text-xl font-bold text-[#F2EAD8]">
                         {ch.name}
                       </div>
+
+                      {sourceChar?.id === 'hatter' && ch.id === 'leviathan' && state.dayNumber > 5 && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                          Leviathan jinx: The Leviathan cannot enter play via Hatter after Day 5!
+                        </div>
+                      )}
+                      {sourceChar?.id === 'hatter' && ch.id === 'legion' && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                          Legion jinx: If an evil player chooses Legion via Hatter, ALL current evil players become Legion (if Legion is already in play, nothing happens).
+                        </div>
+                      )}
+                      {sourceChar?.id === 'hatter' && ch.id === 'lilmonsta' && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                          Lil&apos; Monsta jinx: The Demon also chooses a Minion to become and babysit Lil&apos; Monsta tonight.
+                        </div>
+                      )}
 
                       {sourceChar?.id === 'philosopher' && actingSeat && (() => {
                         const granted = actingSeat.abilityCharacterId === ch.id;
@@ -825,6 +910,17 @@ export function FlashCardOverlay({
                   sourceChar?.id === 'pithag' &&
                   chosenChar?.id === 'leviathan' &&
                   state.dayNumber > 5;
+                const pitHagHereticBlocked =
+                  sourceChar?.id === 'pithag' && chosenChar?.id === 'heretic';
+                const pitHagEvilNoFlipJinx =
+                  sourceChar?.id === 'pithag' &&
+                  s.alignment === 'evil' &&
+                  chosenChar !== undefined &&
+                  ['cultleader', 'goon', 'ogre', 'politician'].includes(chosenChar.id);
+                const summonerInPlayDemon =
+                  sourceChar?.id === 'summoner' &&
+                  chosenChar !== undefined &&
+                  state.seats.some((x) => x.characterId === chosenChar.id);
                 const fangGuUsedOnce = state.seats.some((x) =>
                   x.reminders.some(
                     (r) => r.label.toLowerCase() === 'once' && r.sourceCharacterId === 'fanggu'
@@ -840,6 +936,27 @@ export function FlashCardOverlay({
                 const fangGuHasScarletWoman = state.seats.some(
                   (x) => x.characterId === 'scarletwoman' && !x.isDead && !isSeatDroisoned(x)
                 );
+                const isImpSelfKill =
+                  sourceChar?.id === 'imp' &&
+                  actingSeat !== undefined &&
+                  s.index === actingSeat.index &&
+                  !s.isDead;
+                const aliveMinionsForStarpass = isImpSelfKill
+                  ? state.seats.filter(
+                      (x) =>
+                        x.index !== actingSeat.index &&
+                        !x.isDead &&
+                        resolveCharacter(x.characterId, customChars)?.team === 'minion'
+                    )
+                  : [];
+                const aliveNonTravsForStarpass = state.seats.filter(
+                  (x) => !x.isDead && !x.isTraveller
+                ).length;
+                const swMustReceiveStarpass =
+                  aliveNonTravsForStarpass >= 5 &&
+                  aliveMinionsForStarpass.some(
+                    (x) => x.characterId === 'scarletwoman' && !isSeatDroisoned(x)
+                  );
                 const gamblerCorrect =
                   sourceChar?.id === 'gambler' && chosenChar
                     ? chosenChar.id === s.characterId
@@ -913,6 +1030,45 @@ export function FlashCardOverlay({
                         Leviathan jinx: After Day 5, the Pit-Hag cannot choose Leviathan!
                       </div>
                     )}
+                    {pitHagHereticBlocked && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                        Heretic jinx: The Pit-Hag cannot create a Heretic!
+                      </div>
+                    )}
+                    {pitHagEvilNoFlipJinx && chosenChar && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                        Pit-Hag + {chosenChar.name} jinx: Because {s.name} is Evil, they cannot turn good due to their own ability.
+                      </div>
+                    )}
+                    {sourceChar?.id === 'summoner' && chosenChar && (
+                      <>
+                        {summonerInPlayDemon && (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                            Summoner jinx: Cannot create an already in-play Demon ({chosenChar.name})!
+                          </div>
+                        )}
+                        {chosenChar.id === 'zombuul' && s.isDead && (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                            Zombuul jinx: Turning dead {s.name} into Zombuul treats them as a Zombuul that has already died once!
+                          </div>
+                        )}
+                        {chosenChar.id === 'legion' && (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                            Legion jinx: Most players (including all evil players) become evil Legion.
+                          </div>
+                        )}
+                        {chosenChar.id === 'lordoftyphon' && (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                            Lord of Typhon jinx: Must neighbor a Minion; the other neighbor becomes a not-in-play evil Minion.
+                          </div>
+                        )}
+                        {chosenChar.id === 'kazali' && (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                            Kazali jinx: No extra Minions are created when summoned.
+                          </div>
+                        )}
+                      </>
+                    )}
                     {sourceChar?.id === 'pithag' && chosenChar?.id === 'damsel' && !pitHagInPlay && (
                       <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
                         Damsel jinx: Storyteller chooses which player becomes the Damsel (not necessarily {s.name}).
@@ -938,6 +1094,42 @@ export function FlashCardOverlay({
                         )}
                       </div>
                     )}
+                    {isImpSelfKill && (
+                      <div className="rounded-lg px-3 py-2 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/70 text-[#F2EAD8] space-y-2">
+                        <div className="text-[#E02847]">
+                          Imp Starpass! {s.name} chose themselves — a living Minion becomes the new Imp!
+                        </div>
+                        {swMustReceiveStarpass && (
+                          <div className="text-[#C8A253]">
+                            Scarlet Woman active ({aliveNonTravsForStarpass} non-Travellers alive): Scarlet Woman MUST receive the Imp!
+                          </div>
+                        )}
+                        {aliveMinionsForStarpass.length === 0 ? (
+                          <div className="text-[#ABA293]">
+                            No living Minions to starpass to — if Imp dies, Good wins!
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {aliveMinionsForStarpass.map((m) => (
+                              <button
+                                key={m.index}
+                                type="button"
+                                onClick={() =>
+                                  dispatch({
+                                    type: 'IMP_STARPASS',
+                                    oldDemonIndex: actingSeat.index,
+                                    newDemonIndex: m.index,
+                                  })
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold hover:bg-[#c81f3b]"
+                              >
+                                Starpass Imp to {m.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {sourceChar?.id === 'snakecharmer' && isDemonTarget && (
                       <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
                         DEMON HIT! Swap Snake Charmer &amp; Demon characters and alignments (new Demon is poisoned).
@@ -959,9 +1151,21 @@ export function FlashCardOverlay({
                       </div>
                     )}
                     {sourceChar?.id === 'ogre' && (
-                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253]">
-                        ST Ref: {s.name} is {s.alignment === 'evil' ? 'Evil' : 'Good'} — Ogre becomes{' '}
-                        {s.alignment === 'evil' ? 'Evil' : 'Good'} (even if droisoned).
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253] space-y-1">
+                        <div>
+                          ST Ref: {s.name} is {s.alignment === 'evil' ? 'Evil' : 'Good'} — Ogre becomes{' '}
+                          {s.alignment === 'evil' ? 'Evil' : 'Good'} (even if droisoned).
+                        </div>
+                        {s.characterId === 'recluse' && (
+                          <div className="text-[#F2EAD8]">
+                            Recluse + Ogre jinx: If Recluse registers as evil to Ogre, Ogre learns that they are evil.
+                          </div>
+                        )}
+                        {s.characterId === 'spy' && (
+                          <div className="text-[#F2EAD8]">
+                            Spy + Ogre jinx: The Spy MUST register as evil to the Ogre.
+                          </div>
+                        )}
                       </div>
                     )}
                     {sourceChar?.id === 'acrobat' && (() => {
@@ -1031,7 +1235,11 @@ export function FlashCardOverlay({
                         <>
                           <button
                             type="button"
-                            disabled={s.characterId === chosenChar.id}
+                            disabled={
+                              s.characterId === chosenChar.id ||
+                              pitHagHereticBlocked ||
+                              pitHagLeviathanBlocked
+                            }
                             onClick={() =>
                               dispatch({
                                 type: 'CHANGE_SEAT_ROLE',
@@ -1191,6 +1399,25 @@ export function FlashCardOverlay({
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Show &quot;{targetChar.name}&quot; Card</span>
+                        </button>
+                      )}
+
+                      {/* Nightwatchman one-tap Show Card to target */}
+                      {sourceChar?.id === 'nightwatchman' && actingSeat && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowing({
+                              preset: 'this_player_is',
+                              headline: 'This player is',
+                              playerNames: [`#${actingSeat.index + 1} ${actingSeat.name}`],
+                              characterIds: ['nightwatchman'],
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Show Nightwatchman Card to {s.name}</span>
                         </button>
                       )}
 

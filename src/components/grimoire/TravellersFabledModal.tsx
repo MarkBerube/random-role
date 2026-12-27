@@ -34,6 +34,12 @@ export function TravellersFabledModal({
   }, [open, state.seats.length, insertAt]);
 
   const customChars = state.activeScript?.customCharacters ?? [];
+  const allTravellers = [
+    ...TRAVELLERS,
+    ...customChars.filter(
+      (c) => c.team === 'traveller' && !TRAVELLERS.some((t) => t.id === c.id)
+    ),
+  ];
   const allFabled = [
     ...FABLED_CHARACTERS,
     ...customChars.filter((c) => c.team === 'fabled' && !FABLED_CHARACTERS.some((f) => f.id === c.id)),
@@ -102,7 +108,7 @@ export function TravellersFabledModal({
               onChange={(e) => setTravellerId(e.target.value)}
               className="rounded-xl bg-[#181620] border border-[#C8A253]/25 px-3 py-2 text-sm text-[#F2EAD8]"
             >
-              {TRAVELLERS.map((t) => (
+              {allTravellers.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.edition.toUpperCase()})
                 </option>
@@ -162,7 +168,7 @@ export function TravellersFabledModal({
           </label>
 
           <p className="text-xs text-[#ABA293]">
-            {TRAVELLERS.find((t) => t.id === travellerId)?.ability}
+            {allTravellers.find((t) => t.id === travellerId)?.ability}
           </p>
 
           {alignment === 'evil' && (
@@ -194,7 +200,7 @@ export function TravellersFabledModal({
                 )}
                 {duplicateTraveller && (
                   <div>
-                    {TRAVELLERS.find((t) => t.id === travellerId)?.name} is already seated in the circle.
+                    {allTravellers.find((t) => t.id === travellerId)?.name} is already seated in the circle.
                   </div>
                 )}
               </div>

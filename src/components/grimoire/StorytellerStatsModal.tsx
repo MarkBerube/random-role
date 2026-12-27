@@ -32,13 +32,16 @@ export function StorytellerStatsModal({
   const aliveTravellers = travellers.filter((s) => !s.isDead);
 
   const hasAliveVoudon = seats.some(
-    (s) => s.characterId === 'voudon' && !s.isDead && !isSeatDroisoned(s)
+    (s) =>
+      (s.characterId === 'voudon' || s.abilityCharacterId === 'voudon') &&
+      !s.isDead &&
+      !isSeatDroisoned(s)
   );
   const votesToExecute = hasAliveVoudon ? 1 : Math.ceil(aliveSeats.length / 2);
 
   // Ghost vote tracking
   const isEmpoweredBanshee = (s: (typeof seats)[number]) =>
-    s.characterId === 'banshee' &&
+    (s.characterId === 'banshee' || s.abilityCharacterId === 'banshee') &&
     s.isDead &&
     !isSeatDroisoned(s) &&
     s.reminders.some((r) => r.label.toLowerCase() === 'has ability');
@@ -52,7 +55,9 @@ export function StorytellerStatsModal({
 
   // Maximum possible weighted voting power right now (excluding negative Thief votes)
   const eligibleVoters = seats.filter((s) => {
-    if (hasAliveVoudon) return s.isDead || s.characterId === 'voudon';
+    if (hasAliveVoudon) {
+      return s.isDead || s.characterId === 'voudon' || s.abilityCharacterId === 'voudon';
+    }
     return !s.isDead || s.hasGhostVote || isEmpoweredBanshee(s);
   });
   const maxVotingPower = eligibleVoters.reduce((sum, s) => {
@@ -86,6 +91,15 @@ export function StorytellerStatsModal({
   const hasScarletWoman = seats.some(
     (s) => s.characterId === 'scarletwoman' && !s.isDead && !isSeatDroisoned(s)
   );
+  const hasAtheistInPlay = seats.some((s) => s.characterId === 'atheist');
+  const hasHereticInPlay = seats.some((s) => s.characterId === 'heretic');
+  const hasAliveLeviathan = seats.some((s) => s.characterId === 'leviathan' && !s.isDead);
+  const hasActiveEvilTwin =
+    seats.some((s) => s.characterId === 'eviltwin' && !s.isDead && !isSeatDroisoned(s)) &&
+    seats.some((s) => !s.isDead && s.reminders.some((r) => r.label.toLowerCase() === 'twin'));
+  const activeModifierChars = fabledAndLoric
+    .map((id) => resolveCharacter(id, customChars))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
   const nonTravTotal = seats.filter((s) => !s.isTraveller).length || seats.length;
   const nonTravEvil = seats.filter((s) => !s.isTraveller && s.alignment === 'evil').length;
   const baseDist = getBaseDistribution(nonTravTotal);
@@ -341,10 +355,10 @@ export function StorytellerStatsModal({
               <strong className="text-[#F2EAD8]">Non-Travellers alive:</strong>{' '}
               <span className="tabular-nums text-[#F2EAD8]">{aliveNonTravellers.length}</span>
               {travellers.length > 0 && ` (+${aliveTravellers.length} alive Travellers)`}
-              {aliveNonTravellers.length <= 2 && seats.length >= 5 && (
+              {aliveNonTravellers.length <= 2 && seats.length >= 5 && !hasAtheistInPlay && (
                 <span className="ml-1.5 text-[#E02847] font-semibold">· Evil win threshold!</span>
               )}
-              {aliveNonTravellers.length === 3 && seats.length >= 5 && (
+              {aliveNonTravellers.length === 3 && seats.length >= 5 && !hasAtheistInPlay && (
                 <span className="ml-1.5 text-[#C8A253] font-semibold">· Final Day</span>
               )}
             </div>
@@ -380,6 +394,39 @@ export function StorytellerStatsModal({
             {spiritOfIvoryCapped && (
               <div className="text-[#E02847] font-semibold">
                 Spirit of Ivory cap reached: NO MORE EVIL conversions allowed.
+              </div>
+            )}
+            {hasHereticInPlay && (
+              <div className="text-[#E02847] font-semibold">
+                Heretic in play: win conditions are INVERTED (even if Heretic is dead)!
+              </div>
+            )}
+            {hasActiveEvilTwin && (
+              <div className="text-[#C8A253] font-semibold">
+                Evil Twin active: Good cannot win by executing the Demon while both Twins live.
+              </div>
+            )}
+            {hasAliveLeviathan && (
+              <div className="text-[#C8A253] font-semibold">
+                Leviathan: Day {state.dayNumber}/5 (Evil wins after Day 5 or if &gt;1 Good player is executed).
+              </div>
+            )}
+            {activeModifierChars.length > 0 && (
+              <div className="pt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-[#F2EAD8] font-semibold">Active Fabled &amp; Loric:</span>
+                {activeModifierChars.map((m) => (
+                  <span
+                    key={m.id}
+                    className={[
+                      'px-2 py-0.5 rounded-full text-[11px] font-semibold border',
+                      m.team === 'fabled'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#D4AF37]'
+                        : 'bg-[#2E9E6B]/15 border-[#2E9E6B]/50 text-[#2E9E6B]',
+                    ].join(' ')}
+                  >
+                    {m.name}
+                  </span>
+                ))}
               </div>
             )}
           </div>

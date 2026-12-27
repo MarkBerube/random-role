@@ -1,6 +1,7 @@
 import type {
   Alignment,
   BagEntry,
+  Character,
   DrawToken,
   GamePhase,
   GameState,
@@ -10,6 +11,7 @@ import type {
   ScriptDefinition,
   Seat,
   SubstitutionConfig,
+  Team,
 } from '../types/botc';
 import { resolveCharacter } from '../data/catalog';
 import { createInitialState } from './gameReducer';
@@ -280,6 +282,51 @@ function sanitizeUndoStack(raw: unknown): GrimoireSnapshot[] {
   return out;
 }
 
+const VALID_TEAMS = new Set<Team>([
+  'townsfolk',
+  'outsider',
+  'minion',
+  'demon',
+  'traveller',
+  'fabled',
+  'loric',
+]);
+
+function sanitizeCustomCharacter(raw: unknown): Character | null {
+  if (
+    !isPlainObject(raw) ||
+    typeof raw.id !== 'string' ||
+    !raw.id.trim() ||
+    typeof raw.name !== 'string' ||
+    !raw.name.trim() ||
+    typeof raw.ability !== 'string'
+  ) {
+    return null;
+  }
+  const rawTeam = typeof raw.team === 'string' ? (raw.team.toLowerCase() as Team) : 'townsfolk';
+  const team: Team = VALID_TEAMS.has(rawTeam) ? rawTeam : 'townsfolk';
+  const reminders = Array.isArray(raw.reminders)
+    ? raw.reminders.filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+    : [];
+  const remindersGlobal = Array.isArray(raw.remindersGlobal)
+    ? raw.remindersGlobal.filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+    : undefined;
+  return {
+    id: raw.id.trim(),
+    name: raw.name.trim(),
+    team,
+    edition: 'custom',
+    ability: raw.ability,
+    firstNight: typeof raw.firstNight === 'number' && Number.isFinite(raw.firstNight) ? raw.firstNight : 0,
+    firstNightReminder: typeof raw.firstNightReminder === 'string' ? raw.firstNightReminder : '',
+    otherNight: typeof raw.otherNight === 'number' && Number.isFinite(raw.otherNight) ? raw.otherNight : 0,
+    otherNightReminder: typeof raw.otherNightReminder === 'string' ? raw.otherNightReminder : '',
+    reminders,
+    remindersGlobal: remindersGlobal?.length ? remindersGlobal : undefined,
+    setup: Boolean(raw.setup),
+  };
+}
+
 function sanitizeScriptDefinition(raw: unknown): ScriptDefinition | null {
   if (
     !isPlainObject(raw) ||
@@ -300,14 +347,9 @@ function sanitizeScriptDefinition(raw: unknown): ScriptDefinition | null {
     ? raw.bootleggerRules.filter((r): r is string => typeof r === 'string')
     : undefined;
   const customCharacters = Array.isArray(raw.customCharacters)
-    ? raw.customCharacters.filter(
-        (c): c is NonNullable<ScriptDefinition['customCharacters']>[number] =>
-          isPlainObject(c) &&
-          typeof c.id === 'string' &&
-          typeof c.name === 'string' &&
-          typeof c.team === 'string' &&
-          typeof c.ability === 'string'
-      )
+    ? raw.customCharacters
+        .map((c) => sanitizeCustomCharacter(c))
+        .filter((c): c is Character => c !== null)
     : undefined;
 
   return {

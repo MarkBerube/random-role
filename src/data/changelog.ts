@@ -16,9 +16,51 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    id: 'cycles-7-16-deep-audit',
+    title: 'Cycles 7–16 Deep Wiki Rules, Jinxes & Reliability Audit',
+    date: '2026-12-27',
+    summary:
+      'Ten full audit cycles covering remaining official Djinn jinxes, Imp Starpass, nominations/executions, dead-ability ST Refs, bag setup, Seat Inspector, Travellers/Stats, and persistence hardening.',
+    items: [
+      {
+        type: 'fix',
+        text: 'Added missing official Magician + Spy, Magician + Widow, and Magician + Legion jinxes to the catalog; Vizier in play now properly disables Magician in Minion/Demon Info, while Spy/Widow warn to remove Demon & Magician tokens and poison Damsel.',
+      },
+      {
+        type: 'fix',
+        text: 'Added live jinx enforcement & callouts for Pit-Hag (blocks Heretic, warns on Evil Cult Leader/Goon/Ogre/Politician), Hatter (Leviathan Day > 5, Legion, Lil\' Monsta), Summoner (dead Zombuul, Legion, Lord of Typhon, Kazali, in-play Demon), Mastermind (Al-Hadikhia/Lleech/Vigormortis), and Vizier (Fearmonger/Investigator/Alsaahir).',
+      },
+      {
+        type: 'fix',
+        text: 'Enabled Leviathan & Riot Other-Night alive-only Pickers when Banshee/Ravenkeeper/Sage/Farmer are on script; added live jinx alerts for Cannibal (Butler/Zealot/Juggler/Poppy Grower), Boffin forbidden/no-flip abilities, Alchemist (Boffin/Spy/Widow/Wraith/Mastermind/Marionette), Ogre (Recluse/Spy), Chambermaid + Mathematician, Al-Hadikhia + Princess, and King with Leviathan/Riot.',
+      },
+      {
+        type: 'fix',
+        text: 'Nominations & Voting audit: added Vizier/Psychopath + Lil\' Monsta jinx alerts, Organ Grinder + Butler/Minstrel/Preacher jinx notes, on-the-block alerts for Klutz, Moonchild, Plague Doctor, Hatter, Barber & Zombuul, Day 5 Leviathan + Mayor / Day 3 Riot + Mayor / Day 1 Princess triggers, and granted Bureaucrat/Thief/Banshee/Voudon voting support.',
+      },
+      {
+        type: 'fix',
+        text: 'Night Order & Dead-Ability audit: added No Ability warnings for spent/Preacher-silenced seats, informative on-death ST Refs for Ravenkeeper/Sage/Farmer/Banshee/Barber/Hatter/Sweetheart/Plague Doctor/Poppy Grower/Moonchild, live ST Refs for Choirboy, Grandmother, Bounty Hunter Known status, Juggler Night 3+, and Vigormortis dead-Minion Townsfolk neighbors.',
+      },
+      {
+        type: 'feature',
+        text: 'Atomic, undoable Imp Starpass workflow in Flash Card (prioritizing Scarlet Woman when 5+ non-Travellers live), Nightwatchman one-tap reveal card, one-tap Mark Actor No Ability for once-per-game pickers, Harlot not-yourself enforcement, and Night-1 non-lethal guards for Lleech, Kazali & Pukka.',
+      },
+      {
+        type: 'fix',
+        text: 'Bag Setup & Seat Inspector audit: Atheist + Evil mutual-exclusion detection, safer Drunk/Marionette auto-perceived defaults (avoiding orphaned Huntsman/Choirboy), 6-bluff support for Marionette + Snitch, granted-ability reminders in Seat Inspector, Spirit of Ivory flip-limit warning, stale Pixie mad role & old No Ability cleanup on role change, and dead Fearmonger/Boffin Dusk cleanup.',
+      },
+      {
+        type: 'fix',
+        text: 'Travellers, Stats & Persistence audit: custom homebrew Travellers in Travellers modal, Heretic/Evil Twin/Leviathan telemetry & Active Fabled/Loric badges in Storyteller Stats (suppressing false Evil win warning in Atheist games), crash-proof customCharacter sanitization in storage, clean full-object official JSON import, and automatic Bootlegger activation for _meta.bootlegger rules.',
+      },
+    ],
+  },
+  {
     id: 'cycle-6-changelog',
     title: 'Cycle 6 Jinxes, Fang Gu Jump & In-App Changelog',
     date: '2026-12-27',
+    commits: ['1e1d620'],
     summary:
       'Atomic Fang Gu Jump workflow, Organ Grinder + Flowergirl and Poppy Grower / Magician / Marionette jinxes, plus a searchable scrollable Changelog.',
     items: [

@@ -54,6 +54,7 @@ const NOT_SELF_PICKERS = new Set([
   'dreamer',
   'seamstress',
   'ogre',
+  'harlot',
 ]);
 const NO_TRAVELLER_PICKERS = new Set(['dreamer']);
 const CHARACTER_ONLY_PICKERS = new Set([
@@ -205,9 +206,12 @@ export function NightOrderDrawer({
   };
 
   const launchStepCard = (stepId: string, title: string) => {
-    const magicianSeats = state.seats.filter(
-      (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
-    );
+    const vizierInPlay = state.seats.some((s) => s.characterId === 'vizier');
+    const magicianSeats = vizierInPlay
+      ? []
+      : state.seats.filter(
+          (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
+        );
 
     if (stepId === 'minioninfo') {
       const demonSeats = state.seats.filter(
@@ -418,7 +422,10 @@ export function NightOrderDrawer({
     const pickerExact =
       EXACT_MULTI_PICK.has(effectiveId) ||
       (effectiveId === 'kazali' && nightTab === 'first' && pickerMax > 1);
-    const pickerAliveOnly = ALIVE_ONLY_PICKERS.has(effectiveId);
+    const pickerAliveOnly =
+      ALIVE_ONLY_PICKERS.has(effectiveId) ||
+      effectiveId === 'leviathan' ||
+      effectiveId === 'riot';
     const pickerDeadOnly = DEAD_ONLY_PICKERS.has(effectiveId);
     const pickerExcludeTravellers = NO_TRAVELLER_PICKERS.has(effectiveId);
 
@@ -473,6 +480,8 @@ export function NightOrderDrawer({
       headline = 'Choose a player to match alignment';
     } else if (effectiveId === 'flowergirl') {
       headline = 'Choose a player (Organ Grinder jinx — learn if they voted today)';
+    } else if ((effectiveId === 'leviathan' || effectiveId === 'riot') && nightTab === 'other') {
+      headline = `Choose an alive good player (${char?.name ?? effectiveId} jinx)`;
     } else if (effectiveId === 'kazali' && nightTab === 'first') {
       headline = `Choose ${pickerMax} player${pickerMax === 1 ? '' : 's'} to become Minions`;
     } else if (effectiveTeam === 'demon' && nightTab === 'other' && !NON_PLAYER_PICK_DEMONS.has(effectiveId)) {
@@ -519,6 +528,16 @@ export function NightOrderDrawer({
       if ((ogSober || alcOgSober) && !(ogSober && alcOgSober)) return true;
     }
     if (CHARACTER_ONLY_PICKERS.has(effectiveId)) return true;
+    if (effectiveId === 'leviathan' && nightTab === 'other') {
+      const ids = new Set(state.activeScript?.characterIds ?? []);
+      if (ids.has('banshee') || ids.has('ravenkeeper') || ids.has('sage')) return true;
+    }
+    if (effectiveId === 'riot' && nightTab === 'other') {
+      const ids = new Set(state.activeScript?.characterIds ?? []);
+      if (ids.has('banshee') || ids.has('farmer') || ids.has('ravenkeeper') || ids.has('sage')) {
+        return true;
+      }
+    }
     if (NON_PLAYER_PICK_DEMONS.has(effectiveId)) return false;
     return PLAYER_PICKING_ROLES.has(effectiveId);
   };

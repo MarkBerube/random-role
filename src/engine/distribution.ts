@@ -76,17 +76,29 @@ export function computeSetupAdjustments(
   if (inBag.has('drunk')) add('drunk', 'Swap for a not-in-play Townsfolk token');
   if (inBag.has('lunatic')) add('lunatic', 'Swap for a Demon token');
   if (inBag.has('marionette')) add('marionette', 'Extra Good token in bag; assign Demon neighbor in Grimoire');
+  if (inBag.has('summoner') && inBag.has('marionette')) {
+    add('summoner', 'Summoner + Marionette jinx: Marionette enters play after Demon is summoned (Night 3) as Demon neighbor');
+  }
   if (inBag.has('lilmonsta') || hasLilMonsta) add('lilmonsta', '0 Demons in bag, +1 Minion', { minionDelta: 1, demonDelta: -1 });
-  if (inBag.has('kazali')) add('kazali', '0 Minions in bag (Kazali creates Minions Night 1)');
+  if (inBag.has('kazali')) add('kazali', '0 Minions in bag (Kazali creates Minions Night 1; -? to +? Outsiders)');
   if (inBag.has('summoner')) add('summoner', '0 Demons in bag (Summoner creates Demon Night 3)', { demonDelta: -1 });
   if (inBag.has('atheist')) add('atheist', '0 Evil characters in play');
   if (inBag.has('legion')) add('legion', 'Most players are Legion copies (0 Minions)');
   if (inBag.has('riot')) add('riot', 'All Minions become Riot on Night 3 (nominees die immediately during Riot)');
-  if (inBag.has('lordoftyphon')) add('lordoftyphon', '0 Minions in bag; Storyteller turns (base Minions + 1) neighbors into Minions in a contiguous line Night 1', { minionDelta: 1 });
+  if (inBag.has('lordoftyphon')) add('lordoftyphon', '0 Minions in bag; Storyteller turns (base Minions + 1) neighbors into Minions in a contiguous line Night 1 (-? to +? Outsiders)', { minionDelta: 1 });
   if (inBag.has('villageidiot')) add('villageidiot', '+0 to +2 extra Village Idiots (1 extra is Drunk)');
 
   if (fabledIds.includes('sentinel')) {
     add('sentinel', 'Optionally +1 or -1 Outsider');
+  }
+  if (fabledIds.includes('stormcatcher')) {
+    add('stormcatcher', 'Name 1 Good character: only dies by execution, and Evil learns who they are Night 1');
+  }
+  if (fabledIds.includes('spiritofivory')) {
+    add('spiritofivory', 'At most 1 extra Evil player may exist in the game');
+  }
+  if (fabledIds.includes('gardener')) {
+    add('gardener', 'Storyteller assigns 1 or more players\' characters directly');
   }
   if (fabledIds.includes('pope')) {
     add('pope', 'Duplicate good characters & bluffs allowed');

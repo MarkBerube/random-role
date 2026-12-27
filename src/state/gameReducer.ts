@@ -229,6 +229,7 @@ export type GameAction =
       sourceCharacterId?: string;
     }
   | { type: 'FANG_GU_JUMP'; oldDemonIndex: number; newDemonIndex: number }
+  | { type: 'IMP_STARPASS'; oldDemonIndex: number; newDemonIndex: number }
   | { type: 'ADD_TRAVELLER'; characterId: string; name: string; alignment: Alignment; insertAt?: number }
   | { type: 'REMOVE_TRAVELLER'; seatIndex: number }
   | { type: 'ASSIGN_MARIONETTE'; seatIndex: number }
@@ -259,17 +260,23 @@ export function computeVoteWeight(
   activeLoricIds: string[] = []
 ): number {
   const bureaucratAlive = allSeats.some(
-    (s) => s.characterId === 'bureaucrat' && !s.isDead && !isSeatDroisoned(s)
+    (s) =>
+      (s.characterId === 'bureaucrat' || s.abilityCharacterId === 'bureaucrat') &&
+      !s.isDead &&
+      !isSeatDroisoned(s)
   );
   const thiefAlive = allSeats.some(
-    (s) => s.characterId === 'thief' && !s.isDead && !isSeatDroisoned(s)
+    (s) =>
+      (s.characterId === 'thief' || s.abilityCharacterId === 'thief') &&
+      !s.isDead &&
+      !isSeatDroisoned(s)
   );
 
   let weight = 1;
 
   // Banshee killed by the Demon gets 2 votes per nomination (even while dead), unless droisoned
   if (
-    seat.characterId === 'banshee' &&
+    (seat.characterId === 'banshee' || seat.abilityCharacterId === 'banshee') &&
     seat.isDead &&
     !isSeatDroisoned(seat) &&
     seat.reminders.some((r) => r.label.toLowerCase() === 'has ability')
@@ -485,7 +492,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'SET_BLUFFS': {
       const undoStack = state.phase === 'grimoire' ? pushUndo(state) : state.undoStack;
-      return { ...state, demonBluffs: action.bluffs.slice(0, 3), undoStack };
+      const hasMarionetteSnitch =
+        (state.seats.some((s) => s.characterId === 'marionette') ||
+          state.bag.some((b) => b.characterId === 'marionette' && b.count > 0)) &&
+        (state.seats.some((s) => s.characterId === 'snitch') ||
+          state.bag.some((b) => b.characterId === 'snitch' && b.count > 0));
+      const maxBluffs = hasMarionetteSnitch ? 6 : 3;
+      return { ...state, demonBluffs: action.bluffs.slice(0, maxBluffs), undoStack };
     }
 
     case 'TOGGLE_FABLED': {
@@ -750,10 +763,18 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           nextChar?.team !== 'demon';
         const leftSnakeCharmer =
           s.characterId === 'snakecharmer' && action.characterId !== 'snakecharmer';
+        const leftPixie = s.characterId === 'pixie' && action.characterId !== 'pixie';
+        const roleChanged = action.characterId !== s.characterId;
+        const hasCerenovusMad = s.reminders.some(
+          (r) => r.sourceCharacterId === 'cerenovus' && r.label.toLowerCase().includes('mad')
+        );
         const nextReminders = s.reminders.filter((r) => {
           const l = r.label.toLowerCase();
           if (wasDisguisedRole && (l === 'is the drunk' || l === 'is the marionette')) return false;
           if (leftSnakeCharmer && r.sourceCharacterId === 'snakecharmer' && l.includes('poison')) {
+            return false;
+          }
+          if (roleChanged && l === 'no ability' && r.sourceCharacterId !== 'preacher') {
             return false;
           }
           return true;
@@ -762,6 +783,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ...s,
           characterId: action.characterId,
           perceivedCharacterId: wasDisguisedRole ? undefined : s.perceivedCharacterId,
+          madCharacterId: leftPixie && !hasCerenovusMad ? undefined : s.madCharacterId,
           abilityCharacterId:
             wasGrantedAbilityRole || lostDemonBoffinAbility
               ? undefined
@@ -1010,6 +1032,43 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...state, seats: nextSeats, undoStack };
     }
 
+    case 'IMP_STARPASS': {
+      if (
+        action.oldDemonIndex === action.newDemonIndex ||
+        action.oldDemonIndex < 0 ||
+        action.newDemonIndex < 0 ||
+        action.oldDemonIndex >= state.seats.length ||
+        action.newDemonIndex >= state.seats.length
+      ) {
+        return state;
+      }
+      const undoStack = pushUndo(state);
+      const nextSeats = state.seats.map((s) => {
+        if (s.index === action.oldDemonIndex) {
+          return {
+            ...s,
+            isDead: true,
+            hasGhostVote: s.isDead ? s.hasGhostVote : true,
+          };
+        }
+        if (s.index === action.newDemonIndex) {
+          return {
+            ...s,
+            characterId: 'imp',
+            alignment: 'evil' as Alignment,
+            perceivedCharacterId: undefined,
+            abilityCharacterId: undefined,
+            reminders: s.reminders.filter((r) => {
+              const l = r.label.toLowerCase();
+              return l !== 'is the drunk' && l !== 'is the marionette';
+            }),
+          };
+        }
+        return s;
+      });
+      return { ...state, seats: nextSeats, undoStack };
+    }
+
     case 'ADD_TRAVELLER': {
       const undoStack = pushUndo(state);
       const newSeat: Seat = {
@@ -1200,7 +1259,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const undoStack = pushUndo(state);
       const aliveCount = state.seats.filter((s) => !s.isDead).length;
       const hasAliveVoudon = state.seats.some(
-        (s) => s.characterId === 'voudon' && !s.isDead && !isSeatDroisoned(s)
+        (s) =>
+          (s.characterId === 'voudon' || s.abilityCharacterId === 'voudon') &&
+          !s.isDead &&
+          !isSeatDroisoned(s)
       );
       const hasAliveLegion = state.seats.some(
         (s) => s.characterId === 'legion' && !s.isDead && !isSeatDroisoned(s)
@@ -1212,11 +1274,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         const s = state.seats[idx];
         if (!s) return false;
         if (hasAliveVoudon) {
-          return s.isDead || s.characterId === 'voudon';
+          return s.isDead || s.characterId === 'voudon' || s.abilityCharacterId === 'voudon';
         }
         if (!s.isDead) return true;
         const empoweredBanshee =
-          s.characterId === 'banshee' &&
+          (s.characterId === 'banshee' || s.abilityCharacterId === 'banshee') &&
           !isSeatDroisoned(s) &&
           s.reminders.some((r) => r.label.toLowerCase() === 'has ability');
         return s.hasGhostVote || empoweredBanshee;
@@ -1356,7 +1418,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!target || !target.isTraveller) return state;
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) =>
-        s.index === action.seatIndex ? { ...s, isDead: true, hasGhostVote: true } : s
+        s.index === action.seatIndex
+          ? { ...s, isDead: true, hasGhostVote: s.isDead ? s.hasGhostVote : true }
+          : s
       );
       return {
         ...state,
