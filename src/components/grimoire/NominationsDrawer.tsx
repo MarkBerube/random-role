@@ -202,7 +202,21 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
       'Vortox in play: if NO execution happens today, Evil wins immediately!'
     );
   }
-  if (state.seats.some((s) => s.characterId === 'organgrinder' && !s.isDead && !isSeatDroisoned(s))) {
+  const organGrinderSober = state.seats.some(
+    (s) => s.characterId === 'organgrinder' && !s.isDead && !isSeatDroisoned(s)
+  );
+  const alchemistOgSober = state.seats.some(
+    (s) =>
+      s.characterId === 'alchemist' &&
+      s.abilityCharacterId === 'organgrinder' &&
+      !s.isDead &&
+      !isSeatDroisoned(s)
+  );
+  if (organGrinderSober && alchemistOgSober) {
+    votingRuleNotes.push(
+      'Organ Grinder + Alchemist jinx: both are sober, so BOTH are drunk (eyes-open voting)!'
+    );
+  } else if (organGrinderSober || alchemistOgSober) {
     votingRuleNotes.push(
       'Organ Grinder in play: players vote with eyes closed and the vote tally is kept secret.'
     );

@@ -340,14 +340,20 @@ export function NightOrderDrawer({
         .filter((c): c is NonNullable<typeof c> => Boolean(c))
     );
 
-    // Summoner + alive Poppy Grower jinx: Summoner chooses which Demon, Storyteller chooses which player
+    // Summoner + alive Poppy Grower / Alchemist-Summoner jinxes: Summoner chooses which Demon, Storyteller chooses which player
     const poppyGrowerAlive = state.seats.some(
       (s) => s.characterId === 'poppygrower' && !s.isDead && !isSeatDroisoned(s)
     );
-    if (effectiveId === 'summoner' && poppyGrowerAlive) {
+    const alchemistSummonerOnly =
+      state.seats.some(
+        (s) => s.characterId === 'alchemist' && s.abilityCharacterId === 'summoner'
+      ) && !state.seats.some((s) => s.characterId === 'summoner');
+    if (effectiveId === 'summoner' && (poppyGrowerAlive || alchemistSummonerOnly)) {
       onLaunchFlashCard({
         preset: 'pick_player',
-        headline: 'Choose which Demon to summon (Poppy Grower jinx — ST picks player)',
+        headline: alchemistSummonerOnly
+          ? 'Choose which Demon to summon (Alchemist-Summoner jinx — ST picks player)'
+          : 'Choose which Demon to summon (Poppy Grower jinx — ST picks player)',
         pickerSourceCharacterId: stepId,
         pickerCharacterOnly: true,
         pickerCharMax: 1,

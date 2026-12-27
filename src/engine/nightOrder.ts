@@ -629,11 +629,22 @@ export function buildNightSteps(
       );
     }
 
-    if (ch.id === 'summoner' && nightType === 'other') {
-      if (options.dayNumber === 3) {
-        warnings.push('Night 3: Summoner must choose a player to become an evil Demon tonight.');
-      } else if (options.dayNumber === 2 && hasPukkaOnScript) {
-        warnings.push('Night 2 (Pukka jinx): Summoner may summon the Pukka tonight.');
+    if (ch.id === 'summoner') {
+      if (
+        matchingSeats.some(
+          (s) => s.characterId === 'alchemist' && s.abilityCharacterId === 'summoner'
+        )
+      ) {
+        warnings.push(
+          'ST Ref (Alchemist-Summoner jinx): No bluffs; chooses which Demon (Storyteller picks player). If Alchemist dies before summoning, Evil wins!'
+        );
+      }
+      if (nightType === 'other') {
+        if (options.dayNumber === 3) {
+          warnings.push('Night 3: Summoner must choose a player to become an evil Demon tonight.');
+        } else if (options.dayNumber === 2 && hasPukkaOnScript) {
+          warnings.push('Night 2 (Pukka jinx): Summoner may summon the Pukka tonight.');
+        }
       }
     }
 
@@ -968,25 +979,31 @@ export function buildNightSteps(
           r.sourceCharacterId !== 'vigormortis'
       );
       if (!hasBoneCollectorAbility) continue;
-      const effectiveId =
+      const effectiveIds: string[] = [];
+      if (s.abilityCharacterId) effectiveIds.push(s.abilityCharacterId);
+      const baseEffectiveId =
         (s.characterId === 'drunk' || s.characterId === 'marionette') && s.perceivedCharacterId
           ? s.perceivedCharacterId
           : s.characterId;
-      const ch = resolveCharacter(effectiveId, customChars);
-      if (!ch || !ch.firstNightReminder || ch.otherNightReminder) continue;
-      if (steps.some((st) => st.id === ch.id)) continue;
+      if (!effectiveIds.includes(baseEffectiveId)) effectiveIds.push(baseEffectiveId);
 
-      const dawnIdx = steps.findIndex((st) => st.id === 'dawn');
-      const step: NightStep = {
-        id: ch.id,
-        title: `${ch.name} (Bone Collector)`,
-        reminder: ch.firstNightReminder,
-        team: ch.team,
-        seats: [s],
-        warnings: buildCharacterWarnings(ch, [s], true),
-      };
-      if (dawnIdx >= 0) steps.splice(dawnIdx, 0, step);
-      else steps.push(step);
+      for (const effectiveId of effectiveIds) {
+        const ch = resolveCharacter(effectiveId, customChars);
+        if (!ch || !ch.firstNightReminder || ch.otherNightReminder) continue;
+        if (steps.some((st) => st.id === ch.id)) continue;
+
+        const dawnIdx = steps.findIndex((st) => st.id === 'dawn');
+        const step: NightStep = {
+          id: ch.id,
+          title: `${ch.name} (Bone Collector)`,
+          reminder: ch.firstNightReminder,
+          team: ch.team,
+          seats: [s],
+          warnings: buildCharacterWarnings(ch, [s], true),
+        };
+        if (dawnIdx >= 0) steps.splice(dawnIdx, 0, step);
+        else steps.push(step);
+      }
     }
   }
 

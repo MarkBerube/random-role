@@ -498,7 +498,7 @@ export function FlashCardOverlay({
         );
       }
     }
-    if (sourceChar?.id === 'lunatic' && chosenSeats.length > 0) {
+    if (sourceChar?.id === 'lunatic' && (chosenSeats.length > 0 || chosenChars.length > 0)) {
       resultHelpers.push(
         'Lunatic fake attack: nobody dies from this choice — wake the real Demon and show them who the Lunatic chose!'
       );
@@ -597,7 +597,7 @@ export function FlashCardOverlay({
               );
             })()}
 
-          {sourceChar?.id === 'lunatic' && chosenSeats.length > 0 && (
+          {sourceChar?.id === 'lunatic' && (chosenSeats.length > 0 || chosenChars.length > 0) && (
             <div className="flex justify-center">
               <button
                 type="button"
@@ -606,8 +606,12 @@ export function FlashCardOverlay({
                     preset: 'selected_you',
                     headline: 'The Lunatic chose',
                     subtext: 'Show to the real Demon',
-                    characterIds: ['lunatic'],
-                    playerNames: chosenSeats.map((s) => `#${s.index + 1} ${s.name}`),
+                    characterIds:
+                      chosenChars.length > 0 ? chosenChars.map((c) => c.id) : ['lunatic'],
+                    playerNames:
+                      chosenSeats.length > 0
+                        ? chosenSeats.map((s) => `#${s.index + 1} ${s.name}`)
+                        : undefined,
                   })
                 }
                 className="px-4 py-2 rounded-xl bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#d8b464]"
