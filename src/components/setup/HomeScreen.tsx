@@ -9,6 +9,7 @@ import {
   Layers,
   ChevronRight,
   ScrollText,
+  History,
 } from 'lucide-react';
 import type { Edition, ScriptDefinition } from '../../types/botc';
 import { CURATED_SCRIPTS, resolveCharacter } from '../../data/catalog';
@@ -17,6 +18,7 @@ import { useGame } from '../../state/GameContext';
 import { CustomScriptBuilder } from './CustomScriptBuilder';
 import { HoldToUnlockButton } from '../ui/HoldToUnlockButton';
 import { ModalSheet } from '../ui/ModalSheet';
+import { ChangelogModal } from '../ui/ChangelogModal';
 
 const EDITION_OPTIONS: { id: Edition; label: string; detail: string }[] = [
   { id: 'tb', label: 'Trouble Brewing', detail: '22 core roles' },
@@ -35,6 +37,7 @@ export function HomeScreen() {
   const [importError, setImportError] = useState('');
   const [importWarning, setImportWarning] = useState('');
   const [resumeUnlockOpen, setResumeUnlockOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   const baseScripts = CURATED_SCRIPTS.filter((s) => ['tb', 'bmr', 'snv'].includes(s.id));
   const expansionScripts = CURATED_SCRIPTS.filter((s) => !['tb', 'bmr', 'snv'].includes(s.id));
@@ -87,6 +90,15 @@ export function HomeScreen() {
             </h1>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Changelog"
+              onClick={() => setChangelogOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm text-[#ABA293] hover:text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            >
+              <History className="w-4 h-4" />
+              <span className="hidden sm:inline">Changelog</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -409,6 +421,8 @@ export function HomeScreen() {
           </div>
         </div>
       </ModalSheet>
+
+      <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </div>
   );
 }

@@ -225,18 +225,41 @@ function computeReferenceHints(
 
   if (id === 'flowergirl' && nightType === 'other' && options.nominations) {
     const todayNoms = options.nominations.filter((nom) => nom.day === nomDay);
-    const demonVoted = todayNoms.some((nom) => {
-      if (typeof nom.demonVoted === 'boolean') return nom.demonVoted;
-      return nom.voters.some((vIdx) => {
-        const s = seats[vIdx];
-        if (!s) return false;
-        return (
-          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
-          s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
-        );
+    const ogSober = seats.some(
+      (s) => s.characterId === 'organgrinder' && !s.isDead && !isSeatDroisoned(s)
+    );
+    const alcOgSober = seats.some(
+      (s) =>
+        s.characterId === 'alchemist' &&
+        s.abilityCharacterId === 'organgrinder' &&
+        !s.isDead &&
+        !isSeatDroisoned(s)
+    );
+    const eyesClosedVoting = (ogSober || alcOgSober) && !(ogSober && alcOgSober);
+    if (eyesClosedVoting) {
+      const voterIndices = Array.from(new Set(todayNoms.flatMap((nom) => nom.voters))).sort(
+        (a, b) => a - b
+      );
+      const voterNames = voterIndices
+        .map((idx) => (seats[idx] ? `#${idx + 1} ${seats[idx].name}` : ''))
+        .filter(Boolean);
+      hints.push(
+        `ST Ref (Organ Grinder jinx): Flowergirl picks 1 player to learn if they voted on Day ${nomDay} (voters: ${voterNames.length ? voterNames.join(', ') : 'None'}).`
+      );
+    } else {
+      const demonVoted = todayNoms.some((nom) => {
+        if (typeof nom.demonVoted === 'boolean') return nom.demonVoted;
+        return nom.voters.some((vIdx) => {
+          const s = seats[vIdx];
+          if (!s) return false;
+          return (
+            resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+            s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
+          );
+        });
       });
-    });
-    hints.push(`ST Ref (Day ${nomDay}; adjust for Recluse/Vortox/droisoning): Demon voted today? ${demonVoted ? 'Yes' : 'No'}.`);
+      hints.push(`ST Ref (Day ${nomDay}; adjust for Recluse/Vortox/droisoning): Demon voted today? ${demonVoted ? 'Yes' : 'No'}.`);
+    }
   }
 
   if (id === 'towncrier' && nightType === 'other' && options.nominations) {
@@ -621,11 +644,46 @@ export function buildNightSteps(
       warnings.push('Wraith is alive: Wraith may open eyes when evil players wake.');
     }
 
-    if (ch.id === 'lilmonsta' && nightType === 'first') {
+    if (ch.id === 'lilmonsta') {
+      if (nightType === 'first') {
+        warnings.push(
+          suppressTeensyInfo
+            ? "Lil' Monsta First Night: standard Minion/Demon Info skipped — wake all Minions together to choose babysitter (0 bluffs at 5–6p unless Toymaker)."
+            : "Lil' Monsta First Night: standard Minion/Demon Info skipped — wake all Minions together to choose babysitter and show 3 not-in-play bluffs."
+        );
+      }
+      if (poppyGrowerAlive) {
+        warnings.push(
+          "Poppy Grower jinx: Do NOT wake Minions together — wake them one by one until one chooses to babysit Lil' Monsta."
+        );
+      }
+      if (magicianAlive) {
+        warnings.push(
+          "Magician jinx: Magician chooses which Minion babysits Lil' Monsta (or Storyteller chooses per script jinx)."
+        );
+      }
+      if (hasScarletWomanAlive && aliveNonTravellers >= 5) {
+        warnings.push(
+          "Scarlet Woman jinx (5+ non-Travellers alive): if Lil' Monsta holder dies, Scarlet Woman MUST babysit Lil' Monsta."
+        );
+      }
+    }
+
+    if ((ch.id === 'spy' || ch.id === 'widow') && poppyGrowerAlive) {
       warnings.push(
-        suppressTeensyInfo
-          ? "Lil' Monsta First Night: standard Minion/Demon Info skipped — wake all Minions together to choose babysitter (0 bluffs at 5–6p unless Toymaker)."
-          : "Lil' Monsta First Night: standard Minion/Demon Info skipped — wake all Minions together to choose babysitter and show 3 not-in-play bluffs."
+        `Poppy Grower jinx: Poppy Grower is alive & sober — ${ch.name} does NOT see the Grimoire!`
+      );
+    }
+
+    if (ch.id === 'marionette' && magicianAlive) {
+      warnings.push(
+        'Magician jinx: Magician is alive — Demon does NOT learn which neighbor is the Marionette.'
+      );
+    }
+
+    if (ch.id === 'snitch' && seats.some((s) => s.characterId === 'marionette')) {
+      warnings.push(
+        'Marionette jinx: Marionette does NOT receive 3 Snitch bluffs — give the Demon 3 extra bluffs instead.'
       );
     }
 

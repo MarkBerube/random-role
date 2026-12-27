@@ -471,6 +471,8 @@ export function NightOrderDrawer({
       headline = 'Choose a player to learn their character';
     } else if (effectiveId === 'ogre') {
       headline = 'Choose a player to match alignment';
+    } else if (effectiveId === 'flowergirl') {
+      headline = 'Choose a player (Organ Grinder jinx — learn if they voted today)';
     } else if (effectiveId === 'kazali' && nightTab === 'first') {
       headline = `Choose ${pickerMax} player${pickerMax === 1 ? '' : 's'} to become Minions`;
     } else if (effectiveTeam === 'demon' && nightTab === 'other' && !NON_PLAYER_PICK_DEMONS.has(effectiveId)) {
@@ -503,6 +505,19 @@ export function NightOrderDrawer({
     if (isMeta || state.seats.length === 0) return false;
     const { effectiveId } = resolveEffectiveRoleForLunatic(stepId);
     if (nightTab === 'first' && FIRST_NIGHT_NO_PICK.has(effectiveId)) return false;
+    if (effectiveId === 'flowergirl' && nightTab === 'other') {
+      const ogSober = state.seats.some(
+        (s) => s.characterId === 'organgrinder' && !s.isDead && !isSeatDroisoned(s)
+      );
+      const alcOgSober = state.seats.some(
+        (s) =>
+          s.characterId === 'alchemist' &&
+          s.abilityCharacterId === 'organgrinder' &&
+          !s.isDead &&
+          !isSeatDroisoned(s)
+      );
+      if ((ogSober || alcOgSober) && !(ogSober && alcOgSober)) return true;
+    }
     if (CHARACTER_ONLY_PICKERS.has(effectiveId)) return true;
     if (NON_PLAYER_PICK_DEMONS.has(effectiveId)) return false;
     return PLAYER_PICKING_ROLES.has(effectiveId);

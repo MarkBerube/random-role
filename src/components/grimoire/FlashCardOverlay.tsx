@@ -825,6 +825,21 @@ export function FlashCardOverlay({
                   sourceChar?.id === 'pithag' &&
                   chosenChar?.id === 'leviathan' &&
                   state.dayNumber > 5;
+                const fangGuUsedOnce = state.seats.some((x) =>
+                  x.reminders.some(
+                    (r) => r.label.toLowerCase() === 'once' && r.sourceCharacterId === 'fanggu'
+                  )
+                );
+                const fangGuCanJump =
+                  sourceChar?.id === 'fanggu' &&
+                  targetChar?.team === 'outsider' &&
+                  !s.isDead &&
+                  !fangGuUsedOnce &&
+                  actingSeat !== undefined &&
+                  actingSeat.index !== s.index;
+                const fangGuHasScarletWoman = state.seats.some(
+                  (x) => x.characterId === 'scarletwoman' && !x.isDead && !isSeatDroisoned(x)
+                );
                 const gamblerCorrect =
                   sourceChar?.id === 'gambler' && chosenChar
                     ? chosenChar.id === s.characterId
@@ -911,6 +926,18 @@ export function FlashCardOverlay({
                           Demon created! Deaths tonight are ARBITRARY (Storyteller chooses any number of deaths, including 0).
                         </div>
                       )}
+                    {fangGuCanJump && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/70 text-[#F2EAD8] space-y-1">
+                        <div className="text-[#E02847]">
+                          Fang Gu Jump! {s.name} is an Outsider — {s.name} becomes an Evil Fang Gu &amp; {actingSeat.name} dies instead!
+                        </div>
+                        {fangGuHasScarletWoman && (
+                          <div className="text-[#C8A253]">
+                            Scarlet Woman jinx: Scarlet Woman does NOT become Fang Gu when Fang Gu jumps to an Outsider.
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {sourceChar?.id === 'snakecharmer' && isDemonTarget && (
                       <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
                         DEMON HIT! Swap Snake Charmer &amp; Demon characters and alignments (new Demon is poisoned).
@@ -1180,6 +1207,42 @@ export function FlashCardOverlay({
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Revive {s.name}</span>
+                          </button>
+                        )}
+
+                      {/* Fang Gu one-tap Jump to Outsider + Show Card */}
+                      {fangGuCanJump && actingSeat && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            dispatch({
+                              type: 'FANG_GU_JUMP',
+                              oldDemonIndex: actingSeat.index,
+                              newDemonIndex: s.index,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold"
+                        >
+                          Jump Fang Gu to {s.name}
+                        </button>
+                      )}
+                      {sourceChar?.id === 'fanggu' &&
+                        s.characterId === 'fanggu' &&
+                        fangGuUsedOnce && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowing({
+                                preset: 'you_are',
+                                headline: 'You are',
+                                subtext: 'You are Evil',
+                                characterIds: ['fanggu'],
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show &quot;You are Evil Fang Gu&quot; Card</span>
                           </button>
                         )}
 

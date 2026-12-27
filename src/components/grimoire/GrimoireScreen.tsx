@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Trash2,
   Eye,
+  History,
 } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
 import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
@@ -26,6 +27,7 @@ import { NominationsDrawer } from './NominationsDrawer';
 import { TravellersFabledModal } from './TravellersFabledModal';
 import { StorytellerStatsModal } from './StorytellerStatsModal';
 import { ModalSheet } from '../ui/ModalSheet';
+import { ChangelogModal } from '../ui/ChangelogModal';
 
 export function GrimoireScreen() {
   const { state, dispatch, clearAllData } = useGame();
@@ -33,6 +35,7 @@ export function GrimoireScreen() {
   const [bluffsOpen, setBluffsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [nightOrderOpen, setNightOrderOpen] = useState(false);
   const [nominationsOpen, setNominationsOpen] = useState(false);
   const [modifiersOpen, setModifiersOpen] = useState(false);
@@ -292,6 +295,7 @@ export function GrimoireScreen() {
               const inPlay = state.seats.some(
                 (s) => s.characterId === c.id || s.perceivedCharacterId === c.id
               );
+              const isGranted = !inPlay && state.seats.some((s) => s.abilityCharacterId === c.id);
               return (
                 <button
                   key={c.id}
@@ -306,7 +310,7 @@ export function GrimoireScreen() {
                         : 'bg-[#0E0D12] border-[#C8A253]/25 text-[#F2EAD8]',
                   ].join(' ')}
                 >
-                  {c.name} {inPlay ? '(in play)' : ''}
+                  {c.name} {inPlay ? '(in play)' : isGranted ? '(granted)' : ''}
                 </button>
               );
             })}
@@ -346,6 +350,18 @@ export function GrimoireScreen() {
           </div>
 
           <div className="pt-3 border-t border-[#C8A253]/15 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setChangelogOpen(true);
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 text-sm text-[#F2EAD8] inline-flex items-center justify-center gap-2 hover:border-[#C8A253]"
+            >
+              <History className="w-4 h-4 text-[#C8A253]" />
+              <span>View Changelog & Bug Fixes</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExportSession}
@@ -401,6 +417,8 @@ export function GrimoireScreen() {
           </div>
         </div>
       </ModalSheet>
+
+      <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </div>
   );
 }

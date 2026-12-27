@@ -1,0 +1,273 @@
+export type ChangelogEntryType = 'fix' | 'feature';
+
+export interface ChangelogItem {
+  type: ChangelogEntryType;
+  text: string;
+}
+
+export interface ChangelogRelease {
+  id: string;
+  title: string;
+  date: string;
+  commits?: string[];
+  summary: string;
+  items: ChangelogItem[];
+}
+
+export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    id: 'cycle-6-changelog',
+    title: 'Cycle 6 Jinxes, Fang Gu Jump & In-App Changelog',
+    date: '2026-12-27',
+    summary:
+      'Atomic Fang Gu Jump workflow, Organ Grinder + Flowergirl and Poppy Grower / Magician / Marionette jinxes, plus a searchable scrollable Changelog.',
+    items: [
+      {
+        type: 'feature',
+        text: 'Scrollable Changelog modal (filterable by Bug Fixes vs Features & Rules, with instant keyword search) available from the Home header and Grimoire Session menu.',
+      },
+      {
+        type: 'feature',
+        text: 'Atomic, undoable Fang Gu Jump workflow: when Fang Gu picks an Outsider, Flash Card shows a one-tap Jump button that kills the old Fang Gu (marking Once), converts the Outsider into an Evil Fang Gu, and offers a "You are Evil Fang Gu" reveal card (plus Scarlet Woman jinx notice).',
+      },
+      {
+        type: 'fix',
+        text: 'Organ Grinder + Flowergirl official jinx: enables the Flowergirl Pick button on Other Nights when eyes-closed voting is active and lists Day voters in ST Ref.',
+      },
+      {
+        type: 'fix',
+        text: 'Added live Night Order jinx warnings for Spy/Widow + Poppy Grower (no Grimoire shown), Lil\' Monsta + Poppy Grower / Magician / Scarlet Woman, and Marionette + Magician / Snitch.',
+      },
+      {
+        type: 'fix',
+        text: 'Demon Bluffs picker now tags roles held via Granted Ability (Alchemist, Philosopher, Boffin, Pixie, etc.) as "(granted)" so Storytellers do not accidentally hand them out as bluffs.',
+      },
+    ],
+  },
+  {
+    id: 'cycle-5-jinx-audit',
+    title: 'Cycle 5 Deep Jinx Audit',
+    date: '2026-12-27',
+    commits: ['4bb3b2c'],
+    summary:
+      'Resolved subtle multi-role jinx interactions across Alchemist, Summoner, Organ Grinder, Lunatic-Ojo, and Bone Collector.',
+    items: [
+      {
+        type: 'fix',
+        text: 'Alchemist + Summoner jinx: switches the Alchemist-Summoner Pick button to a Demon-only character picker and warns that no bluffs are given and Evil wins if the Alchemist dies early.',
+      },
+      {
+        type: 'fix',
+        text: 'Alchemist + Organ Grinder jinx: detects when both are alive and sober, flagging that both are drunk so voting remains eyes-open.',
+      },
+      {
+        type: 'fix',
+        text: 'Lunatic perceiving Ojo (character-only fake attack) now shows the fake-attack callout and a one-tap "Show Choice to Real Demon" card displaying the chosen character token.',
+      },
+      {
+        type: 'fix',
+        text: 'Bone Collector "Has Ability" now injects First-Night-Only granted abilities (e.g. Washerwoman, Chef, Noble) into Other Nights so the revived ability actually wakes.',
+      },
+    ],
+  },
+  {
+    id: 'cycle-4-adversarial-audit',
+    title: 'Cycle 4 Adversarial Rules & UI Audit',
+    date: '2026-12-27',
+    commits: ['e103f62'],
+    summary:
+      'Fixed self-targeting character picks, Pit-Hag jinx guardrails, Lunatic/Boffin flash cards, and Seat Inspector state resets.',
+    items: [
+      {
+        type: 'fix',
+        text: 'Ojo choosing Ojo (self-kill) and Courtier choosing Courtier (self-drunk) now resolve to themselves instead of falsely reporting "Not in play".',
+      },
+      {
+        type: 'fix',
+        text: 'Pit-Hag official jinxes: allows up to 3 Village Idiots, blocks creating a Leviathan after Day 5, and notes that the Storyteller chooses the target when creating a Damsel.',
+      },
+      {
+        type: 'feature',
+        text: 'Lunatic Night Order card adds a fake-attack callout and one-tap "Show Choice to Real Demon" flash card; Boffin Night Order card now supports Lil\' Monsta babysitters.',
+      },
+      {
+        type: 'fix',
+        text: 'Seat Inspector resets open role/swap pickers and search filters when switching directly from one seat to another.',
+      },
+    ],
+  },
+  {
+    id: 'cycle-3-wiki-audit',
+    title: 'Cycle 3 BotC Wiki Rules Audit',
+    date: '2026-12-27',
+    commits: ['00db978'],
+    summary:
+      'Targeted rules fixes for Barber swaps, Snake Charmer poison cleanup, Dusk dead-source cleanup, Boffin droisoning, Ojo dead-holder sinks, and Mutant execution guards.',
+    items: [
+      {
+        type: 'fix',
+        text: 'Barber swap warning now allows the Demon to swap themselves with a non-Demon, warning only when two Demons are chosen.',
+      },
+      {
+        type: 'fix',
+        text: 'Leaving Snake Charmer via swap or role change automatically clears the self-inflicted Snake Charmer Poisoned reminder.',
+      },
+      {
+        type: 'fix',
+        text: 'Dead Philosopher, Cerenovus, and Harpy now trigger Dusk cleanup for lingering Drunk, Mad, 2nd, and Mad Role badges.',
+      },
+      {
+        type: 'fix',
+        text: 'Boffin Night Order notes that the Demon\'s granted Boffin ability still works even while the Demon is drunk or poisoned.',
+      },
+      {
+        type: 'fix',
+        text: 'Summoner + Poppy Grower jinx switches Summoner Pick to Demon-only character selection.',
+      },
+      {
+        type: 'fix',
+        text: 'Added ST alerts for Ojo choosing an already-dead in-play character (kill sink), Pit-Hag Demon creation (arbitrary night deaths), Gambler disguised/Recluse misregistration, one-tap Cerenovus "Clear previous Mad", and Seat Inspector warnings for droisoned Mutant or duplicate same-day executions.',
+      },
+    ],
+  },
+  {
+    id: 'cycles-1-2-madness-pickers',
+    title: 'Mad Role Tracking, Granted Abilities & Cycles 1–2 Wiki Audit',
+    date: '2026-12-27',
+    commits: ['791ea85'],
+    summary:
+      'First-class Mad Role & Granted Ability tracking, Character-Only & Player+Character silent night pickers, atomic role swaps, and two full cycles of official Wiki rule fixes.',
+    items: [
+      {
+        type: 'feature',
+        text: 'Dedicated Mad Role tracking (violet "Mad: <Role>" token medallion badge) and Seat Inspector picker prioritizing in-play Townsfolk for Pixie and Cerenovus.',
+      },
+      {
+        type: 'feature',
+        text: 'Granted Ability tracking (teal "Has: <Role>" badge) with automatic Night Order waking for Alchemist, Philosopher, Boffin, Cannibal, Apprentice, and Pixie, plus one-tap Pixie "Gain Ability".',
+      },
+      {
+        type: 'feature',
+        text: 'Silent Night Character-Only pickers (Ojo, Philosopher, Courtier, Engineer, Hatter) and Player + Character pickers (Cerenovus, Pit-Hag, Gambler, Summoner), plus atomic role swaps for Barber & Snake Charmer.',
+      },
+      {
+        type: 'fix',
+        text: 'Removed erroneous Night Order Pick buttons (Pixie, Balloonist, Cult Leader, Barista, and Night-1 Godfather / Lord of Typhon / Summoner), added missing Pick buttons for Ravenkeeper & Ogre, and enforced Dead-only, Not-yourself, and No-Travellers picker rules.',
+      },
+      {
+        type: 'fix',
+        text: 'Enforced Beggar always sober & healthy, Tea Lady live neighbor execution survival detection, Witch <= 3 alive offline rule, Lleech Host & Vortox no-execution alerts, Vizier / Riot Day 3 notes, Mezepheles / Yaggababble secret phrase cards, Cannibal + Princess jinx, and stale Granted Ability cleanup on role change.',
+      },
+    ],
+  },
+  {
+    id: '5-round-playtest-fixes',
+    title: '5-Round Playtest Bug Fixes',
+    date: '2026-12-23',
+    commits: ['041426a'],
+    summary:
+      'Fixed Day->Night nomination indexing, Butcher/Legion voting edge cases, silent target picker safety, and corrupted state sanitization.',
+    items: [
+      {
+        type: 'fix',
+        text: 'Flowergirl & Town Crier Day->Night off-by-one bug: Night 2 now correctly inspects Day 1 nominations instead of an empty Night-2 bucket.',
+      },
+      {
+        type: 'fix',
+        text: 'Dead Courtier triggers dead-source reminder cleanup instead of continuing its 3-day countdown; Clockmaker + Summoner measures distance to the other Minion instead of 0 to itself.',
+      },
+      {
+        type: 'fix',
+        text: 'Butcher 2nd execution now succeeds after a superseded 1st-round nomination; re-executing a dead player no longer grants a free ghost vote; failed Evil-only Legion votes no longer block a lower valid vote.',
+      },
+      {
+        type: 'fix',
+        text: 'Toymaker 5–6 player toggle syncs Demon bluffs immediately; Silent Picker enforces Hold-to-Unlock, reload lock, Skip cleanup, and deduplicated reminders; hardened session storage sanitizer for corrupted scripts or nominations.',
+      },
+    ],
+  },
+  {
+    id: 'live-stats-silent-picker',
+    title: 'Storyteller Live Stats, First Night Persistence & Silent Target Picker',
+    date: '2026-12-22',
+    commits: ['ef987c3'],
+    summary:
+      'Added real-time town telemetry, persistent First Night checkboxes, and spoiler-free pass-the-phone night target selection.',
+    items: [
+      {
+        type: 'feature',
+        text: 'Storyteller Live Stats modal with interactive ghost vote toggles, weighted voting power, alignment & team breakdown, and active reminder summary.',
+      },
+      {
+        type: 'feature',
+        text: 'Silent Player Target Picker with spoiler-free seat grid and Hold-to-Unlock Storyteller handback screen.',
+      },
+      {
+        type: 'fix',
+        text: 'First Night checkmarks now persist across Day 2+ and unrelated Undo actions while Other Nights checkmarks reset cleanly each night.',
+      },
+    ],
+  },
+  {
+    id: 'complete-wiki-audit-spoiler-fixes',
+    title: 'Complete BotC Wiki Audit & Zero-Spoiler Hardening',
+    date: '2026-12-18',
+    commits: ['77ae191'],
+    summary:
+      'Aligned all 181 characters and Djinn jinxes with the official Wiki, fixed bag builder edge cases, and closed all player-facing spoiler leaks.',
+    items: [
+      {
+        type: 'feature',
+        text: 'Aligned all 181 characters, Djinn jinxes (+32 added, 23 updated), official night order, Standard Amy Order sorting, and canonical Extension Cord script.',
+      },
+      {
+        type: 'fix',
+        text: 'Bag builder fixes for Lord of Typhon, Xaan, Hermit + Huntsman, Choirboy, Village Idiot, Pope, Atheist/Legion, Summoner 5–6p bluffs, Lil\' Monsta toggle, and mutual-exclusion jinxes.',
+      },
+      {
+        type: 'fix',
+        text: 'Added Survives Execution handling, Day->Night execution retention for Undertaker / Cannibal / Zombuul, Resurrection clearing No Ability & restoring ghost vote, droison-aware voting, Undo restoring seat names, and Traveller departure preserving On-the-Block.',
+      },
+      {
+        type: 'fix',
+        text: 'Eliminated spoiler leaks in Player Script Sheet, Flash Card preset switching, Home PIN resume, Role Draw hold-to-abort, and Tor blind launch; fixed mobile Town Square ring geometry.',
+      },
+    ],
+  },
+  {
+    id: 'weighted-voting-exile-wiki-rules',
+    title: 'Weighted Voting, Traveller Exile & Official Wiki Mechanics',
+    date: '2026-12-18',
+    commits: ['9a23d33', '2a7ae5d'],
+    summary:
+      'Implemented weighted vote modifiers, official Traveller Exile math, Tor blind draw, Pope duplicates, Ferryman, Info Tokens, and Dusk reminder audit.',
+    items: [
+      {
+        type: 'feature',
+        text: 'Weighted voting support for Bureaucrat (x3), Thief (-1), Banshee (x2), and God of Ug (x2), plus Zombuul / Vigormortis dead-ability night notes and Organ Grinder alert.',
+      },
+      {
+        type: 'feature',
+        text: 'Official Traveller Exile voting (ceil(total/2), free for dead players, does not count as an execution), Tor blind draw, Pope duplicates, Ferryman ghost-vote restore, physical Info Tokens, and Dusk reminder cleanup audit.',
+      },
+    ],
+  },
+  {
+    id: 'expansion-rules-and-launch',
+    title: 'Expansion Rules Enforcement & Initial Launch',
+    date: '2026-12-17',
+    commits: ['f00f550', '005cd93', 'b63700d', '3f9f910'],
+    summary:
+      'Initial offline-capable Clocktower Grimoire & Role Drawer launch plus expansion rules hardening verified by 200-game fuzz playtests.',
+    items: [
+      {
+        type: 'fix',
+        text: 'Enforced Voudon voting rules (only dead players + Voudon vote), prevented invalid Legion + Atheist bags, and verified Trouble Brewing, Bad Moon Rising, Sects & Violets, and Carousel with 200-game fuzz tests.',
+      },
+      {
+        type: 'feature',
+        text: 'Initial launch of Clocktower Grimoire & zero-spoiler pass-around Role Drawer PWA with 181 bundled characters, Night Order, Nominations, Flash Cards, and Custom Script JSON import/builder.',
+      },
+    ],
+  },
+];

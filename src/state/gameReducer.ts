@@ -228,6 +228,7 @@ export type GameAction =
       poisonSeatB?: boolean;
       sourceCharacterId?: string;
     }
+  | { type: 'FANG_GU_JUMP'; oldDemonIndex: number; newDemonIndex: number }
   | { type: 'ADD_TRAVELLER'; characterId: string; name: string; alignment: Alignment; insertAt?: number }
   | { type: 'REMOVE_TRAVELLER'; seatIndex: number }
   | { type: 'ASSIGN_MARIONETTE'; seatIndex: number }
@@ -952,6 +953,56 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 ? undefined
                 : s.abilityCharacterId,
             reminders: bReminders,
+          };
+        }
+        return s;
+      });
+      return { ...state, seats: nextSeats, undoStack };
+    }
+
+    case 'FANG_GU_JUMP': {
+      if (
+        action.oldDemonIndex === action.newDemonIndex ||
+        action.oldDemonIndex < 0 ||
+        action.newDemonIndex < 0 ||
+        action.oldDemonIndex >= state.seats.length ||
+        action.newDemonIndex >= state.seats.length
+      ) {
+        return state;
+      }
+      const undoStack = pushUndo(state);
+      const nextSeats = state.seats.map((s) => {
+        if (s.index === action.oldDemonIndex) {
+          const hasOnce = s.reminders.some(
+            (r) => r.label.toLowerCase() === 'once' && r.sourceCharacterId === 'fanggu'
+          );
+          return {
+            ...s,
+            isDead: true,
+            hasGhostVote: s.isDead ? s.hasGhostVote : true,
+            reminders: hasOnce
+              ? s.reminders
+              : [
+                  ...s.reminders,
+                  {
+                    id: `rem_fg_once_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    label: 'Once',
+                    sourceCharacterId: 'fanggu',
+                  },
+                ],
+          };
+        }
+        if (s.index === action.newDemonIndex) {
+          return {
+            ...s,
+            characterId: 'fanggu',
+            alignment: 'evil' as Alignment,
+            perceivedCharacterId: undefined,
+            abilityCharacterId: undefined,
+            reminders: s.reminders.filter((r) => {
+              const l = r.label.toLowerCase();
+              return l !== 'is the drunk' && l !== 'is the marionette';
+            }),
           };
         }
         return s;
