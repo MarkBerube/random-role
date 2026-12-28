@@ -10,6 +10,8 @@ import {
   Trash2,
   Search,
   UserX,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { ALL_CHARACTERS, resolveCharacter } from '../../data/catalog';
 import { getBaseDistribution } from '../../engine/distribution';
@@ -23,7 +25,6 @@ const GENERIC_REMINDERS = [
   'Drunk',
   'Protected',
   'Safe',
-  'Dead',
   'Red Herring',
   'No Ability',
   'Mad',
@@ -42,12 +43,14 @@ export function SeatInspectorSheet({ seatIndex, onSelectSeat, onClose }: SeatIns
   const [resetAlignmentOnChange, setResetAlignmentOnChange] = useState(false);
   const [roleSearch, setRoleSearch] = useState('');
   const [swapPickerOpen, setSwapPickerOpen] = useState(false);
+  const [executeOpen, setExecuteOpen] = useState(false);
 
   // Reset inline pickers whenever inspecting a different seat
   useEffect(() => {
     setRolePickerOpen(null);
     setRoleSearch('');
     setSwapPickerOpen(false);
+    setExecuteOpen(false);
     setCustomReminder('');
     setResetAlignmentOnChange(false);
   }, [seatIndex]);
@@ -93,6 +96,7 @@ export function SeatInspectorSheet({ seatIndex, onSelectSeat, onClose }: SeatIns
       const ch = resolveCharacter(id, customChars);
       if (!ch) continue;
       for (const r of [...ch.reminders, ...(ch.remindersGlobal ?? [])]) {
+        if (r.trim().toLowerCase() === 'dead') continue;
         const key = `${ch.id}:${r}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -336,49 +340,69 @@ export function SeatInspectorSheet({ seatIndex, onSelectSeat, onClose }: SeatIns
             </p>
           )}
 
-        {/* Direct non-vote execution (Cerenovus / Mutant madness, Virgin, Vizier) */}
+        {/* Direct non-vote execution (collapsed by default so Mark Dead is the single primary death button) */}
         {!seat.isTraveller && (
-          <div className="rounded-xl bg-[#181620] border border-[#E02847]/30 p-3 space-y-2">
-            <div className="text-[11px] font-semibold text-[#ABA293] flex items-center gap-1.5">
-              <Gavel className="w-3.5 h-3.5 text-[#E02847]" />
-              <span>Execute Today (Madness / Virgin / Vizier)</span>
-            </div>
+          <div className="rounded-xl bg-[#181620] border border-[#E02847]/25 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setExecuteOpen((v) => !v)}
+              className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#221F2D] transition-colors"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#ABA293] flex items-center gap-1.5">
+                  <Gavel className="w-3.5 h-3.5 text-[#E02847] shrink-0" />
+                  <span>Execute Today (Madness / Virgin / Vizier)</span>
+                </div>
+                {state.executedTodayIndex !== null && (
+                  <p className="text-[11px] text-[#ABA293] mt-0.5">
+                    Note: an execution already occurred today (only 1 execution per day unless Butcher is active).
+                  </p>
+                )}
+              </div>
+              {executeOpen ? (
+                <ChevronUp className="w-4 h-4 text-[#ABA293] shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#ABA293] shrink-0" />
+              )}
+            </button>
             {seat.characterId === 'mutant' && isSeatDroisoned(seat) && (
-              <p className="text-[11px] text-[#C8A253] bg-[#1F1A28] border border-[#C8A253]/40 rounded-lg px-2.5 py-1.5">
+              <p className="mx-3 mb-2.5 text-[11px] text-[#C8A253] bg-[#1F1A28] border border-[#C8A253]/40 rounded-lg px-2.5 py-1.5">
                 Mutant is droisoned — cannot be executed for Mutant madness while drunk/poisoned.
               </p>
             )}
-            {state.executedTodayIndex !== null && (
-              <p className="text-[11px] text-[#ABA293]">
-                Note: an execution already occurred today (only 1 execution per day unless Butcher is active).
-              </p>
+            {executeOpen && (
+              <div className="px-3 pb-3 pt-1 grid grid-cols-2 gap-2 border-t border-[#C8A253]/10">
+                <button
+                  type="button"
+                  onClick={() =>
+                    dispatch({ type: 'EXECUTE_SEAT', seatIndex: seat.index, survives: false })
+                  }
+                  className="py-2 px-3 rounded-lg bg-[#2A1118] border border-[#E02847]/60 text-xs font-semibold text-[#F2EAD8] hover:bg-[#E02847]/25"
+                >
+                  Execute &amp; Kill
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    dispatch({ type: 'EXECUTE_SEAT', seatIndex: seat.index, survives: true })
+                  }
+                  className="py-2 px-3 rounded-lg bg-[#181620] border border-[#C8A253]/40 text-xs font-semibold text-[#C8A253] hover:bg-[#221F2D]"
+                >
+                  Execute (Survives)
+                </button>
+              </div>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  dispatch({ type: 'EXECUTE_SEAT', seatIndex: seat.index, survives: false })
-                }
-                className="py-2 px-3 rounded-lg bg-[#2A1118] border border-[#E02847]/60 text-xs font-semibold text-[#F2EAD8] hover:bg-[#E02847]/25"
-              >
-                Execute &amp; Kill
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  dispatch({ type: 'EXECUTE_SEAT', seatIndex: seat.index, survives: true })
-                }
-                className="py-2 px-3 rounded-lg bg-[#181620] border border-[#C8A253]/40 text-xs font-semibold text-[#C8A253] hover:bg-[#221F2D]"
-              >
-                Execute (Survives)
-              </button>
-            </div>
           </div>
         )}
 
         {/* Active Reminder Tokens */}
         <div className="space-y-2.5">
-          <h3 className="text-xs font-semibold text-[#C8A253]">Attached reminder tokens</h3>
+          <div>
+            <h3 className="text-xs font-semibold text-[#C8A253]">Attached reminder tokens</h3>
+            <p className="text-[11px] text-[#ABA293]">
+              Track hidden status effects (Poisoned, Drunk, Protected, Red Herring, etc.) — read automatically by Night Order &amp; Nominations.
+            </p>
+          </div>
           {seat.reminders.length === 0 ? (
             <p className="text-xs text-[#ABA293]">No reminder tokens placed on this seat.</p>
           ) : (

@@ -42,8 +42,11 @@ describe('Night Walkthrough Auto-Return & Keyboard Shortcuts', () => {
     expect(minionInfoCheck.className).toContain('bg-[#2E9E6B]');
   });
 
-  it('hides redundant Card button for roles that already have a Pick button (like Imp), while keeping Card for info/meta steps', () => {
-    const initial = makeGrimoireState();
+  it('hides Card button on finger-signal roles (Chef, Empath, Clockmaker, Oracle, etc.) and Pick roles (Imp), showing Card only when a real pre-populated card exists', () => {
+    const tb = CURATED_SCRIPTS.find((s) => s.id === 'tb')!;
+    let initial = gameReducer(createInitialState(), { type: 'SELECT_SCRIPT', script: tb });
+    initial = gameReducer(initial, { type: 'JUMP_TO_GRIMOIRE' });
+
     render(
       <GameProvider initialStateOverride={initial}>
         <GrimoireScreen />
@@ -51,10 +54,32 @@ describe('Night Walkthrough Auto-Return & Keyboard Shortcuts', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Night Order/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Other Nights/i }));
-
-    // Imp is always in play on TB and has a Pick button -> must NOT show a Card button
+    // Show all script roles so Chef & Empath are always visible
+    fireEvent.click(screen.getByLabelText(/In-play roles only/i));
     const dialog = screen.getByRole('dialog');
+
+    // First Night: Chef & Empath use fingers to signal numbers -> NO Card button!
+    for (const roleName of ['Chef', 'Empath']) {
+      const row = within(dialog).getByText(roleName).closest('li')!;
+      expect(
+        Array.from(row.querySelectorAll('button')).some((b) =>
+          /^Card$/i.test((b.textContent ?? '').trim())
+        )
+      ).toBe(false);
+    }
+
+    // Minion Info & Demon Info have real pre-populated cards -> keep Card button!
+    for (const metaTitle of ['Minion Info', 'Demon Info']) {
+      const row = within(dialog).getByText(metaTitle).closest('li')!;
+      expect(
+        Array.from(row.querySelectorAll('button')).some((b) =>
+          /^Card$/i.test((b.textContent ?? '').trim())
+        )
+      ).toBe(true);
+    }
+
+    // Other Nights: Imp has Pick only (no Card), Empath has no Card
+    fireEvent.click(screen.getByRole('button', { name: /Other Nights/i }));
     const impRow = within(dialog).getByText('Imp').closest('li')!;
     expect(
       Array.from(impRow.querySelectorAll('button')).some((b) => /Pick/i.test(b.textContent ?? ''))
@@ -62,33 +87,39 @@ describe('Night Walkthrough Auto-Return & Keyboard Shortcuts', () => {
     expect(
       Array.from(impRow.querySelectorAll('button')).some((b) => /^Card$/i.test((b.textContent ?? '').trim()))
     ).toBe(false);
-
-    // Switch back to First Night: Minion Info has no Pick -> must keep Card button
-    fireEvent.click(screen.getByRole('button', { name: /First Night/i }));
-    const minionInfoRow = screen.getByText('Minion Info').closest('li')!;
-    expect(
-      Array.from(minionInfoRow.querySelectorAll('button')).some((b) => /^Card$/i.test((b.textContent ?? '').trim()))
-    ).toBe(true);
   });
 
-  it('preserves Other Nights tab when tapping to dismiss a Card launched from Other Nights on Day 1', () => {
-    const initial = makeGrimoireState();
+  it('preserves Other Nights tab when dismissing a step launched from Other Nights on Day 1', () => {
+    const snv = CURATED_SCRIPTS.find((s) => s.id === 'snv')!;
+    let initial = gameReducer(createInitialState(), { type: 'SELECT_SCRIPT', script: snv });
+    initial = gameReducer(initial, { type: 'JUMP_TO_GRIMOIRE' });
+    // Ensure a Mezepheles seat with a secret word exists so Other Nights has a real Card step
+    initial = gameReducer(initial, {
+      type: 'CHANGE_SEAT_ROLE',
+      seatIndex: 0,
+      characterId: 'mezepheles',
+    });
+    initial = gameReducer(initial, {
+      type: 'SET_SEAT_NOTES',
+      seatIndex: 0,
+      notes: 'Clockwork',
+    });
+
     render(
       <GameProvider initialStateOverride={initial}>
         <GrimoireScreen />
       </GameProvider>
     );
 
-    // Open Night Order on Day 1, switch to Other Nights, and disable in-play-only so Empath/Undertaker Card is guaranteed present
+    // Open Night Order on Day 1 and switch to Other Nights
     fireEvent.click(screen.getByRole('button', { name: /Night Order/i }));
     fireEvent.click(screen.getByRole('button', { name: /Other Nights/i }));
-    fireEvent.click(screen.getByLabelText(/In-play roles only/i));
     expect(screen.getByText(/Night Order \(Other Nights\)/i)).toBeInTheDocument();
 
-    // Launch Card for Undertaker on Other Nights
+    // Launch Card for Mezepheles on Other Nights
     const dialog = screen.getByRole('dialog');
-    const undertakerRow = within(dialog).getByText('Undertaker').closest('li')!;
-    const cardBtn = Array.from(undertakerRow.querySelectorAll('button')).find((b) =>
+    const mezRow = within(dialog).getByText('Mezepheles').closest('li')!;
+    const cardBtn = Array.from(mezRow.querySelectorAll('button')).find((b) =>
       /^Card$/i.test((b.textContent ?? '').trim())
     )!;
     fireEvent.click(cardBtn);
@@ -97,10 +128,10 @@ describe('Night Walkthrough Auto-Return & Keyboard Shortcuts', () => {
     const dismissBtn = screen.getByRole('button', { name: /Tap anywhere to return to Night Order/i });
     fireEvent.click(dismissBtn);
 
-    // Must return to Other Nights tab (NOT reset to First Night!) with Undertaker checked off
+    // Must return to Other Nights tab (NOT reset to First Night!) with Mezepheles checked off
     expect(screen.getByText(/Night Order \(Other Nights\)/i)).toBeInTheDocument();
-    const undertakerCheck = screen.getByRole('button', { name: /Mark Undertaker done/i });
-    expect(undertakerCheck.className).toContain('bg-[#2E9E6B]');
+    const mezCheck = screen.getByRole('button', { name: /Mark Mezepheles done/i });
+    expect(mezCheck.className).toContain('bg-[#2E9E6B]');
   });
 
   it('supports keyboard shortcuts for Undo/Redo, Night Order (n), Day Timer (t), and ignores them while typing or during Flash Cards', () => {
@@ -126,5 +157,33 @@ describe('Night Walkthrough Auto-Return & Keyboard Shortcuts', () => {
     // 't' opens Day Discussion Timer
     fireEvent.keyDown(window, { key: 't' });
     expect(screen.getByText(/Day Discussion Timer/i)).toBeInTheDocument();
+  });
+
+  it('removes redundant + Dead reminders and collapses special Execute Today actions in SeatInspectorSheet', () => {
+    const tb = CURATED_SCRIPTS.find((s) => s.id === 'tb')!;
+    let initial = gameReducer(createInitialState(), { type: 'SELECT_SCRIPT', script: tb });
+    initial = gameReducer(initial, { type: 'JUMP_TO_GRIMOIRE' });
+
+    render(
+      <GameProvider initialStateOverride={initial}>
+        <GrimoireScreen />
+      </GameProvider>
+    );
+
+    // Open Seat 1 inspector
+    fireEvent.click(screen.getByRole('button', { name: /^Player 1,/i }));
+    const dialog = screen.getByRole('dialog');
+
+    // Mark Dead is the single primary death button; Execute & Kill is collapsed until toggled
+    expect(within(dialog).getByRole('button', { name: /Mark Dead/i })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Execute & Kill/i })).not.toBeInTheDocument();
+
+    // No redundant "+ Dead" or "+ Dead (Imp)" reminder buttons
+    expect(within(dialog).queryByRole('button', { name: /^\+ Dead$/i })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /\+ Dead \(Imp\)/i })).not.toBeInTheDocument();
+
+    // Expanding Execute Today reveals Execute & Kill / Execute (Survives)
+    fireEvent.click(within(dialog).getByRole('button', { name: /Execute Today/i }));
+    expect(within(dialog).getByRole('button', { name: /Execute & Kill/i })).toBeInTheDocument();
   });
 });

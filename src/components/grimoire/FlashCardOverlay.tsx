@@ -7,7 +7,6 @@ import {
   FLASH_CARD_PRESETS as PRESETS,
   isLethalPickerRole,
   isOncePerGamePickerRole,
-  NON_LETHAL_NIGHT_1_ROLES,
   NON_PICKER_PRESETS,
   PICK_ORDINALS as ORDINALS,
 } from '../../engine/flashCardHints';
@@ -403,26 +402,16 @@ export function FlashCardOverlay({
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
     const chosenChar = chosenChars[0];
 
-    // Role-specific reminder suggestions (deduplicated; exclude actor-self "No Ability" from target buttons unless Preacher)
+    // Role-specific reminder suggestions (exclude actor-self "No Ability" unless Preacher, and exclude redundant "Dead" since lethal roles have "Mark Dead Now")
     const rawReminders: string[] = sourceChar
       ? Array.from(new Set([...sourceChar.reminders, ...(sourceChar.remindersGlobal ?? [])]))
-      : ['Dead'];
+      : [];
     const suggestedReminders = rawReminders.filter((r) => {
       const lower = r.toLowerCase();
       if (lower === 'no ability' && sourceChar?.id !== 'preacher') return false;
-      if (
-        lower === 'dead' &&
-        sourceChar &&
-        state.dayNumber === 1 &&
-        NON_LETHAL_NIGHT_1_ROLES.has(sourceChar.id)
-      ) {
-        return false;
-      }
+      if (lower === 'dead') return false;
       return true;
     });
-    if (isLethalRole && !suggestedReminders.some((r) => r.toLowerCase() === 'dead')) {
-      suggestedReminders.unshift('Dead');
-    }
 
     // Automatic Storyteller Answer Helpers (Fortune Teller, Seamstress, Goon, etc.)
     const resultHelpers: string[] = [];

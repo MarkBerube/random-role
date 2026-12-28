@@ -544,6 +544,33 @@ export function NightOrderDrawer({
     return PLAYER_PICKING_ROLES.has(effectiveId);
   };
 
+  // Only show a Card button when that step actually launches a real pre-populated Flash Card
+  // (never show generic fallback cards on finger-signal roles like Chef/Empath/Clockmaker/Oracle or passive reminders)
+  const shouldShowCardButton = (stepId: string): boolean => {
+    if (stepId === 'minioninfo' || stepId === 'demoninfo') return true;
+    if (stepId === 'pixie') {
+      return state.seats.some((s) => s.characterId === 'pixie' && Boolean(s.madCharacterId));
+    }
+    if (stepId === 'mezepheles') {
+      return state.seats.some((s) => s.characterId === 'mezepheles' && Boolean(s.notes.trim()));
+    }
+    if (stepId === 'yaggababble') {
+      return state.seats.some((s) => s.characterId === 'yaggababble' && Boolean(s.notes.trim()));
+    }
+    if (stepId === 'boffin') {
+      return state.seats.some(
+        (s) =>
+          (resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
+            s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')) &&
+          Boolean(s.abilityCharacterId)
+      );
+    }
+    if (stepId === 'alchemist' || stepId === 'apprentice') {
+      return state.seats.some((s) => s.characterId === stepId && Boolean(s.abilityCharacterId));
+    }
+    return false;
+  };
+
   return (
     <ModalSheet
       open={open}
@@ -658,6 +685,8 @@ export function NightOrderDrawer({
 
                     {step.id !== 'dusk' && step.id !== 'dawn' && (() => {
                       const showPick = shouldShowPickButton(step.id, step.isMeta);
+                      const showCard = !showPick && shouldShowCardButton(step.id);
+                      if (!showPick && !showCard) return null;
                       return (
                         <div className="flex items-center gap-1.5">
                           {showPick ? (
