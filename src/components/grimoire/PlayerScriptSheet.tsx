@@ -1,22 +1,38 @@
 import { useMemo, useState } from 'react';
-import { Lock, Search, AlertTriangle } from 'lucide-react';
-import type { Character, Team } from '../../types/botc';
+import { Lock, Search, AlertTriangle, QrCode, ExternalLink } from 'lucide-react';
+import type { Character, ScriptDefinition, Team } from '../../types/botc';
 import { normalizeCharacterId } from '../../types/botc';
 import { getActiveJinxes, resolveCharacter, sortCharactersSAO } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
 import { CharacterSigil, TEAM_COLORS, TEAM_LABELS } from '../icons/CharacterSigil';
 import { HoldToUnlockButton } from '../ui/HoldToUnlockButton';
 import { ModalSheet } from '../ui/ModalSheet';
+import { ShareScriptModal } from './ShareScriptModal';
 
 const TEAMS_ORDER: Team[] = ['townsfolk', 'outsider', 'minion', 'demon', 'traveller'];
 
-export function PlayerScriptSheet() {
+export interface SharedScriptOverride {
+  script: ScriptDefinition;
+  fabledIds: string[];
+  loricIds: string[];
+  onExitShared: () => void;
+}
+
+interface PlayerScriptSheetProps {
+  sharedScriptOverride?: SharedScriptOverride;
+}
+
+export function PlayerScriptSheet({ sharedScriptOverride }: PlayerScriptSheetProps = {}) {
   const { state, dispatch } = useGame();
   const [search, setSearch] = useState('');
   const [teamFilter, setTeamFilter] = useState<'all' | Team>('all');
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
-  const script = state.activeScript;
+  const isSharedView = Boolean(sharedScriptOverride);
+  const script = sharedScriptOverride?.script ?? state.activeScript;
+  const fabledIds = sharedScriptOverride?.fabledIds ?? state.activeFabledIds;
+  const loricIds = sharedScriptOverride?.loricIds ?? state.activeLoricIds;
   const customChars = script?.customCharacters ?? [];
   const isLargePool = (script?.characterIds.length ?? 0) > 30;
   // Never filter jinxes by secret in-play seats — collapse large pools behind a toggle instead
@@ -40,8 +56,9 @@ export function PlayerScriptSheet() {
     });
   }, [characters, search, teamFilter]);
 
-  // Public seated Travellers (Traveller characters are public; their alignment is SECRET and omitted)
+  // Public seated Travellers (Traveller characters are public; their alignment is SECRET and omitted; never shown in shared companion links)
   const seatedTravellers = useMemo(() => {
+    if (isSharedView) return [];
     return state.seats
       .filter((s) => s.isTraveller)
       .map((s) => ({
@@ -51,7 +68,7 @@ export function PlayerScriptSheet() {
         character: resolveCharacter(s.characterId, customChars),
       }))
       .filter((t) => Boolean(t.character));
-  }, [state.seats, customChars]);
+  }, [isSharedView, state.seats, customChars]);
 
   // Strictly scoped to public script characterIds (ZERO secret seat spoilers!)
   const activeJinxes = useMemo(
@@ -64,31 +81,57 @@ export function PlayerScriptSheet() {
   );
 
   const activeModifiers = useMemo(() => {
-    return [...state.activeFabledIds, ...state.activeLoricIds]
+    return [...fabledIds, ...loricIds]
       .map((id) => resolveCharacter(id, customChars))
       .filter((c): c is Character => Boolean(c));
-  }, [state.activeFabledIds, state.activeLoricIds, customChars]);
+  }, [fabledIds, loricIds, customChars]);
 
   if (!script) return null;
 
   return (
     <div className="min-h-dvh bg-[#0E0D12] text-[#F2EAD8] pb-12">
       <header className="sticky top-0 z-20 border-b border-[#C8A253]/25 bg-[#0E0D12]/95 backdrop-blur-md">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="font-display text-lg sm:text-xl font-bold text-[#F2EAD8] truncate">
               {script.name}
             </h1>
-            <p className="text-xs text-[#ABA293]">Public player reference sheet (spoiler-free)</p>
+            <p className="text-xs text-[#ABA293] truncate">
+              {isSharedView
+                ? 'Shared player reference sheet (spoiler-free)'
+                : 'Public player reference sheet (spoiler-free)'}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setUnlockModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#181620] border border-[#C8A253]/45 text-xs sm:text-sm font-semibold text-[#C8A253] hover:border-[#C8A253] shrink-0"
-          >
-            <Lock className="w-4 h-4" />
-            <span>Return to Grimoire</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShareModalOpen(true)}
+              aria-label="Share script QR code"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#181620] border border-[#C8A253]/35 text-xs sm:text-sm font-semibold text-[#F2EAD8] hover:border-[#C8A253]"
+            >
+              <QrCode className="w-4 h-4 text-[#C8A253]" />
+              <span className="hidden sm:inline">Share QR</span>
+            </button>
+            {isSharedView ? (
+              <button
+                type="button"
+                onClick={sharedScriptOverride!.onExitShared}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#181620] border border-[#C8A253]/45 text-xs sm:text-sm font-semibold text-[#C8A253] hover:border-[#C8A253]"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Open App</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setUnlockModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#181620] border border-[#C8A253]/45 text-xs sm:text-sm font-semibold text-[#C8A253] hover:border-[#C8A253]"
+              >
+                <Lock className="w-4 h-4" />
+                <span>Return to Grimoire</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -265,25 +308,35 @@ export function PlayerScriptSheet() {
         </section>
       </main>
 
-      <ModalSheet
-        open={unlockModalOpen}
-        onClose={() => setUnlockModalOpen(false)}
-        title="Storyteller Verification"
-      >
-        <div className="py-4 text-center space-y-4">
-          <p className="text-sm text-[#ABA293]">
-            Hand the device back to the Storyteller before unlocking the Grimoire.
-          </p>
-          <HoldToUnlockButton
-            pin={state.gmPin}
-            label="Hold to Return to Grimoire"
-            onUnlock={() => {
-              setUnlockModalOpen(false);
-              dispatch({ type: 'UNLOCK_GRIMOIRE' });
-            }}
-          />
-        </div>
-      </ModalSheet>
+      {!isSharedView && (
+        <ModalSheet
+          open={unlockModalOpen}
+          onClose={() => setUnlockModalOpen(false)}
+          title="Storyteller Verification"
+        >
+          <div className="py-4 text-center space-y-4">
+            <p className="text-sm text-[#ABA293]">
+              Hand the device back to the Storyteller before unlocking the Grimoire.
+            </p>
+            <HoldToUnlockButton
+              pin={state.gmPin}
+              label="Hold to Return to Grimoire"
+              onUnlock={() => {
+                setUnlockModalOpen(false);
+                dispatch({ type: 'UNLOCK_GRIMOIRE' });
+              }}
+            />
+          </div>
+        </ModalSheet>
+      )}
+
+      <ShareScriptModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        script={script}
+        fabledIds={fabledIds}
+        loricIds={loricIds}
+      />
     </div>
   );
 }

@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Crosshair, Eye, Plus, Shield, Skull, X } from 'lucide-react';
 import type { FlashCardPayload, FlashCardPreset } from '../../types/botc';
 import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
+import {
+  computeMagicianAwareEvilSeats,
+  FLASH_CARD_PRESETS as PRESETS,
+  isLethalPickerRole,
+  isOncePerGamePickerRole,
+  NON_LETHAL_NIGHT_1_ROLES,
+  NON_PICKER_PRESETS,
+  PICK_ORDINALS as ORDINALS,
+} from '../../engine/flashCardHints';
 import { useGame } from '../../state/GameContext';
 import { isSeatDroisoned } from '../../state/gameReducer';
 import { setPlayerPickerLock } from '../../state/storage';
@@ -15,61 +24,6 @@ interface FlashCardOverlayProps {
   onInspectSeat?: (seatIndex: number) => void;
   onClose: () => void;
 }
-
-const PRESETS: { id: FlashCardPreset; label: string; headline: string }[] = [
-  { id: 'pick_player', label: 'Silent Player Picker (Pass to Pick)', headline: 'Choose who dies tonight' },
-  { id: 'minions', label: 'These are your Minions', headline: 'These are your Minions' },
-  { id: 'demon', label: 'This is the Demon', headline: 'This is the Demon' },
-  { id: 'bluffs', label: 'These characters are not in play', headline: 'These characters are not in play' },
-  { id: 'selected_you', label: 'This character selected you', headline: 'This character selected you' },
-  { id: 'you_are', label: 'You are...', headline: 'You are' },
-  { id: 'this_player_is', label: 'This player is...', headline: 'This player is' },
-  { id: 'make_choice', label: 'Make your choice', headline: 'Make your choice' },
-  { id: 'use_ability', label: 'Use your ability?', headline: 'Use your ability?' },
-  { id: 'did_nominate', label: 'Did you nominate today?', headline: 'Did you nominate today?' },
-  { id: 'did_vote', label: 'Did you vote today?', headline: 'Did you vote today?' },
-  { id: 'custom', label: 'Custom text card', headline: '' },
-];
-
-const NON_PICKER_PRESETS = new Set<FlashCardPreset>(['use_ability', 'did_nominate', 'did_vote']);
-
-const LETHAL_PICKER_ROLES = new Set([
-  'imp',
-  'zombuul',
-  'pukka',
-  'shabaloth',
-  'po',
-  'fanggu',
-  'vigormortis',
-  'nodashii',
-  'vortox',
-  'lleech',
-  'alhadikhia',
-  'kazali',
-  'lordoftyphon',
-  'assassin',
-  'godfather',
-  'gossip',
-  'gambler',
-  'lycanthrope',
-  'moonchild',
-  'grandmother',
-]);
-
-const NON_LETHAL_NIGHT_1_ROLES = new Set(['lleech', 'kazali', 'pukka']);
-const ONCE_PER_GAME_PICKER_ROLES = new Set([
-  'seamstress',
-  'assassin',
-  'professor',
-  'huntsman',
-  'nightwatchman',
-  'courtier',
-  'philosopher',
-  'engineer',
-  'bonecollector',
-]);
-
-const ORDINALS = ['1st', '2nd', '3rd'];
 
 type TargetPickStage = 'selecting' | 'locked' | 'revealed';
 
@@ -198,33 +152,7 @@ export function FlashCardOverlay({
       .filter((c): c is NonNullable<typeof c> => Boolean(c))
   );
 
-  // Account for alive sober Magician (disabled if Vizier is in play), exclude Marionette from Minions, include Lil' Monsta babysitter in Demons
-  const vizierInPlay = state.seats.some((s) => s.characterId === 'vizier');
-  const magicianSeats = vizierInPlay
-    ? []
-    : state.seats.filter(
-        (s) => s.characterId === 'magician' && !s.isDead && !isSeatDroisoned(s)
-      );
-  const minionSeats = Array.from(
-    new Set([
-      ...state.seats.filter(
-        (s) =>
-          resolveCharacter(s.characterId, customChars)?.team === 'minion' &&
-          s.characterId !== 'marionette'
-      ),
-      ...magicianSeats,
-    ])
-  );
-  const demonSeats = Array.from(
-    new Set([
-      ...state.seats.filter(
-        (s) =>
-          resolveCharacter(s.characterId, customChars)?.team === 'demon' ||
-          s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
-      ),
-      ...magicianSeats,
-    ])
-  );
+  const { minionSeats, demonSeats } = computeMagicianAwareEvilSeats(state.seats, customChars);
 
   const minions = minionSeats.map((s) => `#${s.index + 1} ${s.name}`);
   const demons = demonSeats.map((s) => `#${s.index + 1} ${s.name}`);
@@ -271,10 +199,7 @@ export function FlashCardOverlay({
     const sourceChar = showing.pickerSourceCharacterId
       ? resolveCharacter(showing.pickerSourceCharacterId, customChars)
       : undefined;
-    const isLethalRole =
-      !sourceChar ||
-      (LETHAL_PICKER_ROLES.has(sourceChar.id) &&
-        !(state.dayNumber === 1 && NON_LETHAL_NIGHT_1_ROLES.has(sourceChar.id)));
+    const isLethalRole = !sourceChar || isLethalPickerRole(sourceChar.id, state.dayNumber);
 
     const togglePlayerTarget = (seatIdx: number) => {
       setPlayerPickedIndices((prev) => {
@@ -678,7 +603,7 @@ export function FlashCardOverlay({
             })()}
 
           {sourceChar &&
-            ONCE_PER_GAME_PICKER_ROLES.has(sourceChar.id) &&
+            isOncePerGamePickerRole(sourceChar.id) &&
             actingSeat &&
             (chosenSeats.length > 0 || chosenChars.length > 0) && (() => {
               const hasNoAbility = actingSeat.reminders.some(

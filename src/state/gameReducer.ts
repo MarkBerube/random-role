@@ -217,6 +217,10 @@ export type GameAction =
   | { type: 'SELECT_EDITION_MIX'; editions: Edition[]; name?: string }
   | { type: 'SET_PLAYER_COUNT'; count: number }
   | { type: 'SET_SEAT_NAME'; index: number; name: string }
+  | { type: 'APPLY_ROSTER'; names: string[] }
+  | { type: 'SHUFFLE_SEAT_NAMES' }
+  | { type: 'ROTATE_SEATS'; direction: 'cw' | 'ccw' }
+  | { type: 'MOVE_SEAT'; fromIndex: number; toIndex: number }
   | { type: 'AUTO_BUILD_BAG'; forceRoleIds?: string[] }
   | { type: 'SET_BAG_COUNT'; characterId: string; count: number }
   | { type: 'SET_SUBSTITUTION'; kind: 'drunk' | 'lunatic'; perceivedId: string | undefined }
@@ -440,6 +444,100 @@ function gameReducerCore(state: GameState, action: GameAction): GameState {
         s.index === action.index ? { ...s, name: action.name } : s
       );
       return { ...state, seatNames, seats };
+    }
+
+    case 'APPLY_ROSTER': {
+      const cleaned = action.names
+        .map((n) => n.trim())
+        .filter((n) => n.length > 0)
+        .slice(0, 15);
+      if (cleaned.length === 0) return state;
+      const count = Math.max(5, Math.min(15, cleaned.length));
+      const seatNames = defaultSeatNames(count, cleaned);
+      if (state.activeScript && count !== state.playerCount) {
+        const auto = autoBuildBalancedBag(
+          state.activeScript.characterIds,
+          count,
+          [...state.activeFabledIds, ...state.activeLoricIds],
+          customChars
+        );
+        return {
+          ...state,
+          playerCount: count,
+          seatNames,
+          bag: auto.bag,
+          demonBluffs: auto.bluffs,
+          substitutions: auto.substitutions,
+          hasLilMonsta: auto.hasLilMonsta,
+        };
+      }
+      return { ...state, playerCount: count, seatNames };
+    }
+
+    case 'SHUFFLE_SEAT_NAMES': {
+      const active = defaultSeatNames(state.playerCount, state.seatNames).slice(0, state.playerCount);
+      for (let i = active.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [active[i], active[j]] = [active[j], active[i]];
+      }
+      const nextSeatNames = [...active, ...state.seatNames.slice(state.playerCount)];
+      return { ...state, seatNames: nextSeatNames };
+    }
+
+    case 'ROTATE_SEATS': {
+      const n = state.seats.length;
+      if (n < 2) return state;
+      const undoStack = pushUndo(state);
+      const shift = action.direction === 'cw' ? 1 : n - 1;
+      const rotated: Seat[] = new Array(n);
+      for (let i = 0; i < n; i++) {
+        rotated[(i + shift) % n] = state.seats[i];
+      }
+      const reindexed = reindexSeats(rotated);
+      const remapped = remapSeatReferences(
+        state.nominations,
+        state.executedTodayIndex,
+        (oldIdx) => (oldIdx >= 0 && oldIdx < n ? (oldIdx + shift) % n : null)
+      );
+      return {
+        ...state,
+        seats: reindexed,
+        seatNames: reindexed.map((s) => s.name),
+        nominations: remapped.nominations,
+        executedTodayIndex: remapped.executedTodayIndex,
+        undoStack,
+      };
+    }
+
+    case 'MOVE_SEAT': {
+      const n = state.seats.length;
+      const from = action.fromIndex;
+      const to = ((action.toIndex % n) + n) % n;
+      if (n < 2 || from < 0 || from >= n || from === to) return state;
+      const undoStack = pushUndo(state);
+      const next = [...state.seats];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      const reindexed = reindexSeats(next);
+      // Build exact oldIndex -> newIndex permutation map
+      const oldToNew = new Map<number, number>();
+      reindexed.forEach((_seat, newIdx) => {
+        const oldIdx = state.seats.indexOf(next[newIdx]);
+        if (oldIdx >= 0) oldToNew.set(oldIdx, newIdx);
+      });
+      const remapped = remapSeatReferences(
+        state.nominations,
+        state.executedTodayIndex,
+        (oldIdx) => oldToNew.get(oldIdx) ?? null
+      );
+      return {
+        ...state,
+        seats: reindexed,
+        seatNames: reindexed.map((s) => s.name),
+        nominations: remapped.nominations,
+        executedTodayIndex: remapped.executedTodayIndex,
+        undoStack,
+      };
     }
 
     case 'AUTO_BUILD_BAG': {

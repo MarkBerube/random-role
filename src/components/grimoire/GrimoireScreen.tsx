@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -12,10 +12,14 @@ import {
   Download,
   Upload,
   RotateCcw,
+  RotateCw,
   Trash2,
   Eye,
   History,
   Trophy,
+  Timer,
+  QrCode,
+  Archive,
 } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
 import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
@@ -29,6 +33,9 @@ import { NominationsDrawer } from './NominationsDrawer';
 import { TravellersFabledModal } from './TravellersFabledModal';
 import { StorytellerStatsModal } from './StorytellerStatsModal';
 import { GrimRevealModal } from './GrimRevealModal';
+import { GameHistoryModal } from './GameHistoryModal';
+import { DayTimerModal, formatTimerMMSS, playTimerChime } from './DayTimerModal';
+import { ShareScriptModal } from './ShareScriptModal';
 import { ModalSheet } from '../ui/ModalSheet';
 import { ChangelogModal } from '../ui/ChangelogModal';
 
@@ -40,16 +47,101 @@ export function GrimoireScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [shareScriptOpen, setShareScriptOpen] = useState(false);
   const [nightOrderOpen, setNightOrderOpen] = useState(false);
   const [nominationsOpen, setNominationsOpen] = useState(false);
   const [modifiersOpen, setModifiersOpen] = useState(false);
   const [flashCardOpen, setFlashCardOpen] = useState(false);
   const [flashCardPayload, setFlashCardPayload] = useState<FlashCardPayload | null>(null);
+  const [pendingNightStepKey, setPendingNightStepKey] = useState<string | null>(null);
   const [importSessionText, setImportSessionText] = useState('');
   const [importError, setImportError] = useState('');
 
-  const openFlashCard = (payload?: FlashCardPayload) => {
+  // Day Discussion Countdown Timer state (persists while drawers open/close)
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [timerTotalSec, setTimerTotalSec] = useState(300);
+  const [timerRemainingSec, setTimerRemainingSec] = useState(300);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerSoundEnabled, setTimerSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(timerSoundEnabled);
+  soundEnabledRef.current = timerSoundEnabled;
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerRemainingSec((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          if (soundEnabledRef.current) playTimerChime();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
+
+  // Desktop/iPad Storyteller keyboard shortcuts (strictly disabled during Flash Cards or while typing)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (flashCardOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
+      if (mod && key === 'z' && !e.shiftKey) {
+        if (state.undoStack.length > 0) {
+          e.preventDefault();
+          dispatch({ type: 'UNDO' });
+        }
+        return;
+      }
+      if ((mod && key === 'z' && e.shiftKey) || (mod && key === 'y')) {
+        if (state.redoStack.length > 0) {
+          e.preventDefault();
+          dispatch({ type: 'REDO' });
+        }
+        return;
+      }
+
+      if (mod || e.altKey) return;
+      if (key === 'n') {
+        e.preventDefault();
+        setNightOrderOpen((v) => !v);
+      } else if (key === 'f') {
+        e.preventDefault();
+        setPendingNightStepKey(null);
+        setFlashCardPayload(null);
+        setFlashCardOpen(true);
+      } else if (key === 'v') {
+        e.preventDefault();
+        setNominationsOpen((v) => !v);
+      } else if (key === 't') {
+        e.preventDefault();
+        setTimerOpen((v) => !v);
+      } else if (key === 's') {
+        e.preventDefault();
+        setStatsOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [flashCardOpen, state.undoStack.length, state.redoStack.length, dispatch]);
+
+  const openFlashCard = (payload?: FlashCardPayload, nightStepKey?: string) => {
     setFlashCardPayload(payload ?? null);
+    setPendingNightStepKey(nightStepKey ?? null);
     setFlashCardOpen(true);
   };
 
@@ -120,10 +212,30 @@ export function GrimoireScreen() {
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            onClick={() => setTimerOpen(true)}
+            aria-label="Day discussion timer"
+            title="Day discussion countdown timer (shortcut: T)"
+            className={[
+              'inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 tabular-nums',
+              timerRemainingSec === 0 && timerTotalSec > 0
+                ? 'bg-[#2A1118] border-[#E02847] text-[#E02847] animate-pulse'
+                : timerRunning
+                  ? 'bg-[#221F2D] border-[#C8A253] text-[#C8A253]'
+                  : 'bg-[#181620] border-[#C8A253]/25 text-[#F2EAD8] hover:border-[#C8A253]',
+            ].join(' ')}
+          >
+            <Timer className="w-4 h-4 shrink-0" />
+            {(timerRunning || timerRemainingSec !== timerTotalSec) && (
+              <span>{formatTimerMMSS(timerRemainingSec)}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setStatsOpen(true)}
             aria-label="Storyteller stats"
-            title="Live Storyteller stats (ghost votes, voting power, roles)"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/30 text-xs font-medium text-[#C8A253] hover:border-[#C8A253] transition-colors duration-150"
+            title="Live Storyteller stats (shortcut: S)"
+            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/30 text-xs font-medium text-[#C8A253] hover:border-[#C8A253] transition-colors duration-150"
           >
             <BarChart3 className="w-4 h-4" />
             <span className="hidden sm:inline">Stats</span>
@@ -134,8 +246,8 @@ export function GrimoireScreen() {
             disabled={state.undoStack.length === 0}
             onClick={() => dispatch({ type: 'UNDO' })}
             aria-label="Undo"
-            title="Undo last Grimoire action"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] disabled:opacity-35 hover:border-[#C8A253] transition-colors duration-150"
+            title="Undo last Grimoire action (Ctrl/Cmd+Z)"
+            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] disabled:opacity-35 hover:border-[#C8A253] transition-colors duration-150"
           >
             <Undo2 className="w-4 h-4" />
             <span className="hidden sm:inline">Undo</span>
@@ -146,8 +258,8 @@ export function GrimoireScreen() {
             disabled={state.redoStack.length === 0}
             onClick={() => dispatch({ type: 'REDO' })}
             aria-label="Redo"
-            title="Redo last undone Grimoire action"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] disabled:opacity-35 hover:border-[#C8A253] transition-colors duration-150"
+            title="Redo last undone Grimoire action (Ctrl/Cmd+Shift+Z)"
+            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] disabled:opacity-35 hover:border-[#C8A253] transition-colors duration-150"
           >
             <Redo2 className="w-4 h-4" />
             <span className="hidden sm:inline">Redo</span>
@@ -228,6 +340,7 @@ export function GrimoireScreen() {
       {/* Seat Inspector (z-70 so inspecting from multi-pick FlashCardOverlay preserves remaining picks) */}
       <SeatInspectorSheet
         seatIndex={selectedSeatIndex}
+        onSelectSeat={(idx) => setSelectedSeatIndex(idx)}
         onClose={() => setSelectedSeatIndex(null)}
       />
 
@@ -235,9 +348,9 @@ export function GrimoireScreen() {
       <NightOrderDrawer
         open={nightOrderOpen}
         onClose={() => setNightOrderOpen(false)}
-        onLaunchFlashCard={(payload) => {
+        onLaunchFlashCard={(payload, stepKey) => {
           setNightOrderOpen(false);
-          openFlashCard(payload);
+          openFlashCard(payload, stepKey);
         }}
       />
 
@@ -266,6 +379,13 @@ export function GrimoireScreen() {
         onClose={() => {
           setFlashCardOpen(false);
           setFlashCardPayload(null);
+          if (pendingNightStepKey) {
+            if (!state.checkedNightIds.includes(pendingNightStepKey)) {
+              dispatch({ type: 'TOGGLE_NIGHT_CHECK', stepId: pendingNightStepKey });
+            }
+            setPendingNightStepKey(null);
+            setNightOrderOpen(true);
+          }
         }}
       />
 
@@ -366,6 +486,40 @@ export function GrimoireScreen() {
           </div>
 
           <div className="pt-3 border-t border-[#C8A253]/15 space-y-2.5">
+            {/* Circle Orientation */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'ROTATE_SEATS', direction: 'ccw' })}
+                className="py-2 px-3 rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] inline-flex items-center justify-center gap-1.5 hover:border-[#C8A253]"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-[#C8A253]" />
+                <span>Rotate Circle CCW</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'ROTATE_SEATS', direction: 'cw' })}
+                className="py-2 px-3 rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] inline-flex items-center justify-center gap-1.5 hover:border-[#C8A253]"
+              >
+                <RotateCw className="w-3.5 h-3.5 text-[#C8A253]" />
+                <span>Rotate Circle CW</span>
+              </button>
+            </div>
+
+            {state.activeScript && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setShareScriptOpen(true);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#0E0D12] border border-[#C8A253]/30 text-sm font-medium text-[#F2EAD8] inline-flex items-center justify-center gap-2 hover:border-[#C8A253]"
+              >
+                <QrCode className="w-4 h-4 text-[#C8A253]" />
+                <span>Share Player Script (QR Code)</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -376,6 +530,18 @@ export function GrimoireScreen() {
             >
               <Trophy className="w-4 h-4 text-[#C8A253]" />
               <span>Post-Game Grim Reveal &amp; Event Log</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setHistoryOpen(true);
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 text-sm text-[#F2EAD8] inline-flex items-center justify-center gap-2 hover:border-[#C8A253]"
+            >
+              <Archive className="w-4 h-4 text-[#C8A253]" />
+              <span>Past Game History</span>
             </button>
 
             <button
@@ -448,6 +614,46 @@ export function GrimoireScreen() {
 
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <GrimRevealModal open={revealOpen} onClose={() => setRevealOpen(false)} />
+      <GameHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <DayTimerModal
+        open={timerOpen}
+        onClose={() => setTimerOpen(false)}
+        remainingSeconds={timerRemainingSec}
+        totalSeconds={timerTotalSec}
+        isRunning={timerRunning}
+        soundEnabled={timerSoundEnabled}
+        onToggleSound={() => setTimerSoundEnabled((v) => !v)}
+        onSelectPreset={(sec) => {
+          setTimerRunning(false);
+          setTimerTotalSec(sec);
+          setTimerRemainingSec(sec);
+        }}
+        onToggleRunning={() => {
+          if (timerRemainingSec === 0) {
+            setTimerRemainingSec(timerTotalSec);
+            setTimerRunning(true);
+          } else {
+            setTimerRunning((v) => !v);
+          }
+        }}
+        onAddMinute={() => {
+          setTimerTotalSec((t) => t + 60);
+          setTimerRemainingSec((r) => r + 60);
+        }}
+        onReset={() => {
+          setTimerRunning(false);
+          setTimerRemainingSec(timerTotalSec);
+        }}
+      />
+      {state.activeScript && (
+        <ShareScriptModal
+          open={shareScriptOpen}
+          onClose={() => setShareScriptOpen(false)}
+          script={state.activeScript}
+          fabledIds={state.activeFabledIds}
+          loricIds={state.activeLoricIds}
+        />
+      )}
     </div>
   );
 }

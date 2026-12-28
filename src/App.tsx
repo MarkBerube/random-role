@@ -1,6 +1,7 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { GameProvider, useGame } from './state/GameContext';
 import { HomeScreen } from './components/setup/HomeScreen';
+import { parseShareScriptUrl, type SharedScriptData } from './engine/scriptShare';
 
 const BagSetupScreen = lazy(() =>
   import('./components/setup/BagSetupScreen').then((m) => ({ default: m.BagSetupScreen }))
@@ -25,6 +26,30 @@ function ScreenFallback() {
 
 function PhaseRouter() {
   const { state } = useGame();
+  const [sharedScript, setSharedScript] = useState<SharedScriptData | null>(() =>
+    typeof window !== 'undefined' ? parseShareScriptUrl(window.location.search) : null
+  );
+
+  if (sharedScript) {
+    return (
+      <PlayerScriptSheet
+        sharedScriptOverride={{
+          script: sharedScript.script,
+          fabledIds: sharedScript.fabledIds,
+          loricIds: sharedScript.loricIds,
+          onExitShared: () => {
+            setSharedScript(null);
+            if (typeof window !== 'undefined' && window.history?.replaceState) {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('script');
+              url.searchParams.delete('mod');
+              window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+            }
+          },
+        }}
+      />
+    );
+  }
 
   switch (state.phase) {
     case 'setup':

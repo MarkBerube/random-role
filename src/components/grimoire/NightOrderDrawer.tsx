@@ -12,7 +12,7 @@ import { TEAM_COLORS } from '../icons/CharacterSigil';
 interface NightOrderDrawerProps {
   open: boolean;
   onClose: () => void;
-  onLaunchFlashCard: (payload: FlashCardPayload) => void;
+  onLaunchFlashCard: (payload: FlashCardPayload, stepKey?: string) => void;
 }
 
 const MULTI_PICK_2 = new Set([
@@ -205,6 +205,10 @@ export function NightOrderDrawer({
     return { effectiveId: stepId, char: resolveCharacter(stepId, customChars) };
   };
 
+  const emitLaunch = (stepId: string, payload: FlashCardPayload) => {
+    onLaunchFlashCard(payload, `${nightTab}:${stepId}`);
+  };
+
   const launchStepCard = (stepId: string, title: string) => {
     const vizierInPlay = state.seats.some((s) => s.characterId === 'vizier');
     const magicianSeats = vizierInPlay
@@ -220,7 +224,7 @@ export function NightOrderDrawer({
           s.reminders.some((r) => r.label.toLowerCase() === 'is the demon')
       );
       const shownDemons = Array.from(new Set([...demonSeats, ...magicianSeats]));
-      onLaunchFlashCard({
+      emitLaunch(stepId, {
         preset: 'demon',
         headline: 'This is the Demon',
         playerNames: shownDemons.length
@@ -236,7 +240,7 @@ export function NightOrderDrawer({
           s.characterId !== 'marionette'
       );
       const shownMinions = Array.from(new Set([...minionSeats, ...magicianSeats]));
-      onLaunchFlashCard({
+      emitLaunch(stepId, {
         preset: 'bluffs',
         headline: 'Demon Info — Minions & Bluffs',
         subtext:
@@ -253,7 +257,7 @@ export function NightOrderDrawer({
         (s) => s.characterId === 'pixie' && s.madCharacterId
       );
       if (pixieWithMad?.madCharacterId) {
-        onLaunchFlashCard({
+        emitLaunch(stepId, {
           preset: 'you_are',
           headline: 'Pixie — You are mad as',
           subtext: 'In-play Townsfolk',
@@ -268,7 +272,7 @@ export function NightOrderDrawer({
         (s) => s.characterId === 'mezepheles' && s.notes.trim()
       );
       if (mezSeat) {
-        onLaunchFlashCard({
+        emitLaunch(stepId, {
           preset: 'custom',
           headline: 'Your secret word is',
           subtext: mezSeat.notes.trim(),
@@ -283,7 +287,7 @@ export function NightOrderDrawer({
         (s) => s.characterId === 'yaggababble' && s.notes.trim()
       );
       if (yagSeat) {
-        onLaunchFlashCard({
+        emitLaunch(stepId, {
           preset: 'custom',
           headline: 'Your secret phrase is',
           subtext: yagSeat.notes.trim(),
@@ -301,7 +305,7 @@ export function NightOrderDrawer({
           s.abilityCharacterId
       );
       if (demonWithBoffin?.abilityCharacterId) {
-        onLaunchFlashCard({
+        emitLaunch(stepId, {
           preset: 'you_are',
           headline: 'Boffin — Demon has this ability',
           characterIds: [demonWithBoffin.abilityCharacterId],
@@ -315,7 +319,7 @@ export function NightOrderDrawer({
         (s) => s.characterId === stepId && s.abilityCharacterId
       );
       if (grantedSeat?.abilityCharacterId) {
-        onLaunchFlashCard({
+        emitLaunch(stepId, {
           preset: 'you_are',
           headline: `${title} — You have this ability`,
           characterIds: [grantedSeat.abilityCharacterId],
@@ -326,7 +330,7 @@ export function NightOrderDrawer({
 
     // Never expose "Lunatic" on a card shown to the Lunatic — show their perceived Demon instead!
     const { effectiveId, char } = resolveEffectiveRoleForLunatic(stepId);
-    onLaunchFlashCard({
+    emitLaunch(stepId, {
       preset: 'make_choice',
       headline: stepId === 'lunatic' && char ? char.name : title,
       subtext: 'Make your choice / Night action',
@@ -353,7 +357,7 @@ export function NightOrderDrawer({
         (s) => s.characterId === 'alchemist' && s.abilityCharacterId === 'summoner'
       ) && !state.seats.some((s) => s.characterId === 'summoner');
     if (effectiveId === 'summoner' && (poppyGrowerAlive || alchemistSummonerOnly)) {
-      onLaunchFlashCard({
+      emitLaunch(stepId, {
         preset: 'pick_player',
         headline: alchemistSummonerOnly
           ? 'Choose which Demon to summon (Alchemist-Summoner jinx — ST picks player)'
@@ -396,7 +400,7 @@ export function NightOrderDrawer({
           .map((c) => c.id);
       }
 
-      onLaunchFlashCard({
+      emitLaunch(stepId, {
         preset: 'pick_player',
         headline,
         pickerSourceCharacterId: stepId,
@@ -495,7 +499,7 @@ export function NightOrderDrawer({
       headline = pickerExact ? `Choose ${pickerMax} players` : `Choose up to ${pickerMax} players`;
     }
 
-    onLaunchFlashCard({
+    emitLaunch(stepId, {
       preset: 'pick_player',
       headline,
       pickerMax,

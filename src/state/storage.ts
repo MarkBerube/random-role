@@ -1,5 +1,6 @@
 import type {
   Alignment,
+  ArchivedGame,
   BagEntry,
   Character,
   DrawToken,
@@ -9,6 +10,7 @@ import type {
   GrimoireSnapshot,
   NominationRecord,
   ReminderAttachment,
+  SavedRoster,
   ScriptDefinition,
   Seat,
   SubstitutionConfig,
@@ -19,6 +21,8 @@ import { createInitialState } from './gameReducer';
 
 export const SESSION_STORAGE_KEY = 'botc_grimoire_session_v1';
 export const SCRIPTS_STORAGE_KEY = 'botc_saved_scripts_v1';
+export const ROSTERS_STORAGE_KEY = 'botc_saved_rosters_v1';
+export const HISTORY_STORAGE_KEY = 'botc_game_history_v1';
 export const PICKER_LOCK_KEY = 'botc_picker_locked_v1';
 
 export function setPlayerPickerLock(locked: boolean): void {
@@ -547,6 +551,99 @@ export function loadSavedScripts(): ScriptDefinition[] {
 export function saveSavedScripts(scripts: ScriptDefinition[]): void {
   try {
     getStorage()?.setItem(SCRIPTS_STORAGE_KEY, JSON.stringify(scripts));
+  } catch {
+    // Gracefully ignore storage errors
+  }
+}
+
+export function loadSavedRosters(): SavedRoster[] {
+  try {
+    const raw = getStorage()?.getItem(ROSTERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: SavedRoster[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const item = parsed[i];
+      if (!isPlainObject(item) || typeof item.name !== 'string' || !item.name.trim()) continue;
+      if (!Array.isArray(item.names)) continue;
+      const names = item.names
+        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        .map((n) => n.trim().slice(0, 40))
+        .slice(0, 20);
+      if (names.length === 0) continue;
+      out.push({
+        id: typeof item.id === 'string' && item.id ? item.id : `roster_${i}`,
+        name: item.name.trim().slice(0, 50),
+        names,
+        updatedAt: typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt) ? item.updatedAt : Date.now(),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedRosters(rosters: SavedRoster[]): void {
+  try {
+    getStorage()?.setItem(ROSTERS_STORAGE_KEY, JSON.stringify(rosters.slice(0, 30)));
+  } catch {
+    // Gracefully ignore storage errors
+  }
+}
+
+export function loadGameHistory(): ArchivedGame[] {
+  try {
+    const raw = getStorage()?.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: ArchivedGame[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const item = parsed[i];
+      if (!isPlainObject(item) || typeof item.scriptName !== 'string' || !item.scriptName.trim()) {
+        continue;
+      }
+      const seats = sanitizeSeats(item.seats);
+      if (seats.length === 0) continue;
+      const winner: ArchivedGame['winner'] =
+        item.winner === 'good' || item.winner === 'evil' ? item.winner : 'unset';
+      out.push({
+        id: typeof item.id === 'string' && item.id ? item.id : `hist_${i}`,
+        archivedAt:
+          typeof item.archivedAt === 'number' && Number.isFinite(item.archivedAt)
+            ? item.archivedAt
+            : Date.now(),
+        scriptName: item.scriptName.trim().slice(0, 80),
+        winner,
+        dayPhase: item.dayPhase === 'day' ? 'day' : 'night',
+        dayNumber:
+          typeof item.dayNumber === 'number' && Number.isFinite(item.dayNumber) && item.dayNumber >= 1
+            ? Math.floor(item.dayNumber)
+            : 1,
+        seats,
+        demonBluffs: Array.isArray(item.demonBluffs)
+          ? item.demonBluffs.filter((id): id is string => typeof id === 'string')
+          : [],
+        activeFabledIds: Array.isArray(item.activeFabledIds)
+          ? item.activeFabledIds.filter((id): id is string => typeof id === 'string')
+          : [],
+        activeLoricIds: Array.isArray(item.activeLoricIds)
+          ? item.activeLoricIds.filter((id): id is string => typeof id === 'string')
+          : [],
+        gameLog: sanitizeGameLog(item.gameLog),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveGameHistory(history: ArchivedGame[]): void {
+  try {
+    getStorage()?.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history.slice(0, 50)));
   } catch {
     // Gracefully ignore storage errors
   }

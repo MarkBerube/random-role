@@ -31,10 +31,11 @@ const GENERIC_REMINDERS = [
 
 interface SeatInspectorSheetProps {
   seatIndex: number | null;
+  onSelectSeat?: (seatIndex: number) => void;
   onClose: () => void;
 }
 
-export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetProps) {
+export function SeatInspectorSheet({ seatIndex, onSelectSeat, onClose }: SeatInspectorSheetProps) {
   const { state, dispatch } = useGame();
   const [customReminder, setCustomReminder] = useState('');
   const [rolePickerOpen, setRolePickerOpen] = useState<'true' | 'perceived' | 'mad' | 'ability' | null>(null);
@@ -733,29 +734,61 @@ export function SeatInspectorSheet({ seatIndex, onClose }: SeatInspectorSheetPro
           )}
 
           {swapPickerOpen && (
-            <div className="rounded-xl border border-[#C8A253]/30 bg-[#0E0D12] p-3 space-y-2">
-              <div className="text-xs font-semibold text-[#C8A253]">Swap seat position with:</div>
-              <div className="flex flex-wrap gap-1.5">
-                {state.seats
-                  .filter((other) => other.index !== seat.index)
-                  .map((other) => (
-                    <button
-                      key={other.index}
-                      type="button"
-                      onClick={() => {
-                        dispatch({
-                          type: 'SWAP_SEATS',
-                          indexA: seat.index,
-                          indexB: other.index,
-                        });
-                        setSwapPickerOpen(false);
-                        onClose();
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs text-[#F2EAD8] hover:border-[#C8A253]"
-                    >
-                      #{other.index + 1} {other.name}
-                    </button>
-                  ))}
+            <div className="rounded-xl border border-[#C8A253]/30 bg-[#0E0D12] p-3 space-y-3">
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-[#C8A253]">Shift chair around circle:</div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = state.seats.length;
+                      const target = (seat.index - 1 + n) % n;
+                      dispatch({ type: 'MOVE_SEAT', fromIndex: seat.index, toIndex: target });
+                      if (onSelectSeat) onSelectSeat(target);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/35 text-xs font-medium text-[#F2EAD8] hover:border-[#C8A253]"
+                  >
+                    ← Move Earlier (#{((seat.index - 1 + state.seats.length) % state.seats.length) + 1})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = state.seats.length;
+                      const target = (seat.index + 1) % n;
+                      dispatch({ type: 'MOVE_SEAT', fromIndex: seat.index, toIndex: target });
+                      if (onSelectSeat) onSelectSeat(target);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/35 text-xs font-medium text-[#F2EAD8] hover:border-[#C8A253]"
+                  >
+                    Move Later (#{((seat.index + 1) % state.seats.length) + 1}) →
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-[#C8A253]/15">
+                <div className="text-xs font-semibold text-[#C8A253]">Or swap seat position with:</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {state.seats
+                    .filter((other) => other.index !== seat.index)
+                    .map((other) => (
+                      <button
+                        key={other.index}
+                        type="button"
+                        onClick={() => {
+                          dispatch({
+                            type: 'SWAP_SEATS',
+                            indexA: seat.index,
+                            indexB: other.index,
+                          });
+                          setSwapPickerOpen(false);
+                          onClose();
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs text-[#F2EAD8] hover:border-[#C8A253]"
+                      >
+                        #{other.index + 1} {other.name}
+                      </button>
+                    ))}
+                </div>
               </div>
             </div>
           )}

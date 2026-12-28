@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, ScrollText, Skull, Trophy, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Archive, Check, Copy, ScrollText, Skull, Trophy, Users } from 'lucide-react';
 import type { GameState } from '../../types/botc';
 import { resolveCharacter } from '../../data/catalog';
 import { useGame } from '../../state/GameContext';
@@ -78,10 +78,15 @@ export function formatGameSummaryText(state: GameState, winner: GameWinner): str
 }
 
 export function GrimRevealModal({ open, onClose }: GrimRevealModalProps) {
-  const { state } = useGame();
+  const { state, archiveGame } = useGame();
   const [tab, setTab] = useState<'reveal' | 'log'>('reveal');
   const [winner, setWinner] = useState<GameWinner>('none');
   const [copied, setCopied] = useState(false);
+  const [archived, setArchived] = useState(false);
+
+  useEffect(() => {
+    if (open) setArchived(false);
+  }, [open]);
 
   const customChars = state.activeScript?.customCharacters ?? [];
   const bluffNames = state.demonBluffs.map(
@@ -115,6 +120,22 @@ export function GrimRevealModal({ open, onClose }: GrimRevealModalProps) {
     } catch {
       // Clipboard unavailable in restricted context
     }
+  };
+
+  const handleArchive = () => {
+    if (state.seats.length === 0) return;
+    archiveGame({
+      scriptName: state.activeScript?.name ?? 'Custom Script',
+      winner: winner === 'none' ? 'unset' : winner,
+      dayPhase: state.dayPhase,
+      dayNumber: state.dayNumber,
+      seats: state.seats.map((s) => ({ ...s, reminders: [...s.reminders] })),
+      demonBluffs: [...state.demonBluffs],
+      activeFabledIds: [...state.activeFabledIds],
+      activeLoricIds: [...state.activeLoricIds],
+      gameLog: [...state.gameLog],
+    });
+    setArchived(true);
   };
 
   return (
@@ -157,14 +178,26 @@ export function GrimRevealModal({ open, onClose }: GrimRevealModalProps) {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#181620] border border-[#C8A253]/40 text-xs font-semibold text-[#C8A253] hover:border-[#C8A253]"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-[#2E9E6B]" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copied!' : 'Copy Text Recap'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={archived || state.seats.length === 0}
+              onClick={handleArchive}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#181620] border border-[#2E9E6B]/45 text-xs font-semibold text-[#2E9E6B] hover:border-[#2E9E6B] disabled:opacity-75"
+            >
+              {archived ? <Check className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+              <span>{archived ? 'Archived to History' : 'Archive to History'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#181620] border border-[#C8A253]/40 text-xs font-semibold text-[#C8A253] hover:border-[#C8A253]"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-[#2E9E6B]" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Copied!' : 'Copy Text Recap'}</span>
+            </button>
+          </div>
         </div>
 
         {tab === 'reveal' ? (

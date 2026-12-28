@@ -1,11 +1,15 @@
 import { createContext, useContext, useEffect, useReducer, useState, type ReactNode } from 'react';
-import type { GameState, ScriptDefinition } from '../types/botc';
+import type { ArchivedGame, GameState, SavedRoster, ScriptDefinition } from '../types/botc';
 import { createInitialState, gameReducer, type GameAction } from './gameReducer';
 import {
   clearSession,
   consumePlayerPickerLock,
+  loadGameHistory,
+  loadSavedRosters,
   loadSavedScripts,
   loadSession,
+  saveGameHistory,
+  saveSavedRosters,
   saveSavedScripts,
   saveSession,
 } from './storage';
@@ -16,6 +20,12 @@ interface GameContextValue {
   savedScripts: ScriptDefinition[];
   saveCustomScript: (script: ScriptDefinition) => void;
   deleteCustomScript: (id: string) => void;
+  savedRosters: SavedRoster[];
+  saveRoster: (name: string, names: string[]) => void;
+  deleteRoster: (id: string) => void;
+  gameHistory: ArchivedGame[];
+  archiveGame: (entry: Omit<ArchivedGame, 'id' | 'archivedAt'>) => ArchivedGame;
+  deleteArchivedGame: (id: string) => void;
   clearAllData: (includeSavedScripts: boolean) => void;
 }
 
@@ -42,6 +52,8 @@ export function GameProvider({ children, initialStateOverride }: GameProviderPro
   );
 
   const [savedScripts, setSavedScripts] = useState<ScriptDefinition[]>(() => loadSavedScripts());
+  const [savedRosters, setSavedRosters] = useState<SavedRoster[]>(() => loadSavedRosters());
+  const [gameHistory, setGameHistory] = useState<ArchivedGame[]>(() => loadGameHistory());
 
   useEffect(() => {
     saveSession(state);
@@ -64,6 +76,56 @@ export function GameProvider({ children, initialStateOverride }: GameProviderPro
     });
   };
 
+  const saveRoster = (name: string, names: string[]) => {
+    const trimmedName = name.trim();
+    const cleanedNames = names.map((n) => n.trim()).filter(Boolean);
+    if (!trimmedName || cleanedNames.length === 0) return;
+    setSavedRosters((prev) => {
+      const existing = prev.find((r) => r.name.toLowerCase() === trimmedName.toLowerCase());
+      const entry: SavedRoster = {
+        id: existing?.id ?? `roster_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmedName,
+        names: cleanedNames,
+        updatedAt: Date.now(),
+      };
+      const next = existing
+        ? [entry, ...prev.filter((r) => r.id !== existing.id)]
+        : [entry, ...prev];
+      saveSavedRosters(next);
+      return next;
+    });
+  };
+
+  const deleteRoster = (id: string) => {
+    setSavedRosters((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      saveSavedRosters(next);
+      return next;
+    });
+  };
+
+  const archiveGame = (entry: Omit<ArchivedGame, 'id' | 'archivedAt'>): ArchivedGame => {
+    const full: ArchivedGame = {
+      ...entry,
+      id: `game_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      archivedAt: Date.now(),
+    };
+    setGameHistory((prev) => {
+      const next = [full, ...prev].slice(0, 50);
+      saveGameHistory(next);
+      return next;
+    });
+    return full;
+  };
+
+  const deleteArchivedGame = (id: string) => {
+    setGameHistory((prev) => {
+      const next = prev.filter((g) => g.id !== id);
+      saveGameHistory(next);
+      return next;
+    });
+  };
+
   const clearAllData = (includeSavedScripts: boolean) => {
     clearSession();
     dispatch({ type: 'NEW_GAME', keepScript: false, keepNames: false });
@@ -81,6 +143,12 @@ export function GameProvider({ children, initialStateOverride }: GameProviderPro
         savedScripts,
         saveCustomScript,
         deleteCustomScript,
+        savedRosters,
+        saveRoster,
+        deleteRoster,
+        gameHistory,
+        archiveGame,
+        deleteArchivedGame,
         clearAllData,
       }}
     >

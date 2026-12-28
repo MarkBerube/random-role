@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ScrollText,
   History,
+  Archive,
 } from 'lucide-react';
 import type { Edition, ScriptDefinition } from '../../types/botc';
 import { CURATED_SCRIPTS, resolveCharacter } from '../../data/catalog';
@@ -19,6 +20,7 @@ import { CustomScriptBuilder } from './CustomScriptBuilder';
 import { HoldToUnlockButton } from '../ui/HoldToUnlockButton';
 import { ModalSheet } from '../ui/ModalSheet';
 import { ChangelogModal } from '../ui/ChangelogModal';
+import { GameHistoryModal } from '../grimoire/GameHistoryModal';
 
 const EDITION_OPTIONS: { id: Edition; label: string; detail: string }[] = [
   { id: 'tb', label: 'Trouble Brewing', detail: '22 core roles' },
@@ -28,7 +30,7 @@ const EDITION_OPTIONS: { id: Edition; label: string; detail: string }[] = [
 ];
 
 export function HomeScreen() {
-  const { state, dispatch, savedScripts, saveCustomScript, deleteCustomScript } = useGame();
+  const { state, dispatch, savedScripts, saveCustomScript, deleteCustomScript, gameHistory } = useGame();
   const [selectedMix, setSelectedMix] = useState<Edition[]>(['tb', 'bmr', 'snv', 'carousel']);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingScript, setEditingScript] = useState<ScriptDefinition | undefined>(undefined);
@@ -38,6 +40,7 @@ export function HomeScreen() {
   const [importWarning, setImportWarning] = useState('');
   const [resumeUnlockOpen, setResumeUnlockOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const baseScripts = CURATED_SCRIPTS.filter((s) => ['tb', 'bmr', 'snv'].includes(s.id));
   const expansionScripts = CURATED_SCRIPTS.filter((s) => !['tb', 'bmr', 'snv'].includes(s.id));
@@ -89,12 +92,23 @@ export function HomeScreen() {
               Clocktower Grimoire
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              aria-label="Past Game History"
+              onClick={() => setHistoryOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm text-[#ABA293] hover:text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            >
+              <Archive className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                History{gameHistory.length > 0 ? ` (${gameHistory.length})` : ''}
+              </span>
+            </button>
             <button
               type="button"
               aria-label="Changelog"
               onClick={() => setChangelogOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm text-[#ABA293] hover:text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-sm text-[#ABA293] hover:text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
             >
               <History className="w-4 h-4" />
               <span className="hidden sm:inline">Changelog</span>
@@ -423,6 +437,7 @@ export function HomeScreen() {
       </ModalSheet>
 
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
+      <GameHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />
     </div>
   );
 }

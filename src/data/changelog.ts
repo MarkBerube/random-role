@@ -16,9 +16,43 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    id: 'table-qol-qr-timer-rosters-history',
+    title: 'In-Person Table QoL: QR Script Share, Day Timer, Rosters, History & Shortcuts',
+    date: '2026-12-27',
+    summary:
+      'Added spoiler-free QR script sharing for players\' phones, Day Discussion countdown timer, saved player rosters, live circle rotation & chair shifting, guided Night Order auto-return, keyboard shortcuts, Past Game History archive, rule-engine modularization, and repo browser E2E checks.',
+    items: [
+      {
+        type: 'feature',
+        text: 'QR Code & Spoiler-Free Companion Script Links: share any curated or custom script (plus active Fabled/Loric rules) via a scannable QR code in Player Script Sheet or Session Menu; scanning opens a 100% spoiler-free read-only reference view on players\' phones with zero backend.',
+      },
+      {
+        type: 'feature',
+        text: 'Day Discussion Countdown Timer: live header badge & modal with 2m/3m/5m/7m/10m presets, custom durations, +1m extension, Start/Pause/Reset, and optional Web Audio chime + vibration when time expires.',
+      },
+      {
+        type: 'feature',
+        text: 'Saved Player Rosters & Live Circle Orientation: save/load/delete recurring friend groups with 1-tap Shuffle Seating in Bag Setup, plus Rotate Circle CW/CCW and Move Seat Earlier/Later in Grimoire (all undoable with automatic nomination/execution index remapping).',
+      },
+      {
+        type: 'feature',
+        text: 'Guided Night-Walkthrough Loop & Desktop Keyboard Shortcuts: closing a Flash Card or Silent Picker launched from Night Order now auto-checks that step and reopens Night Order; added Ctrl/Cmd+Z (Undo), Ctrl/Cmd+Shift+Z (Redo), N (Night Order), F (Flash Cards), V (Nominations), T (Timer), and S (Stats), strictly disabled during Flash Cards.',
+      },
+      {
+        type: 'feature',
+        text: 'Past Game History Archive: archive finished games from Post-Game Grim Reveal into a persistent History archive with Good/Evil win tallies, full seat & event log playback, and copyable recaps.',
+      },
+      {
+        type: 'fix',
+        text: 'Codebase & QA hardening: removed a duplicated triggerAlerts dead-code block inside NominationsDrawer\'s useEffect, extracted pure engine modules (nominationRules.ts and flashCardHints.ts), and promoted headless Chromium mobile/desktop visual QA into npm run test:e2e.',
+      },
+    ],
+  },
+  {
     id: 'grim-reveal-redo-log-codesplit',
     title: 'Post-Game Grim Reveal, Redo, Event Log & Performance Upgrade',
     date: '2026-12-27',
+    commits: ['1aa910f'],
     summary:
       'Added Post-Game Grim Reveal with one-tap copyable recap, Night-by-Night Event Log, Redo alongside Undo, code-split production bundles, and mobile/desktop Chromium visual QA fixes.',
     items: [

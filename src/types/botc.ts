@@ -219,6 +219,27 @@ export interface GameState {
   redoStack: GrimoireSnapshot[];
 }
 
+export interface SavedRoster {
+  id: string;
+  name: string;
+  names: string[];
+  updatedAt: number;
+}
+
+export interface ArchivedGame {
+  id: string;
+  archivedAt: number;
+  scriptName: string;
+  winner: 'good' | 'evil' | 'unset';
+  dayPhase: 'night' | 'day';
+  dayNumber: number;
+  seats: Seat[];
+  demonBluffs: string[];
+  activeFabledIds: string[];
+  activeLoricIds: string[];
+  gameLog: GameLogEntry[];
+}
+
 export function normalizeCharacterId(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
