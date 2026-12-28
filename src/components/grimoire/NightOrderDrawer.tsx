@@ -656,29 +656,33 @@ export function NightOrderDrawer({
                       ))}
                     </div>
 
-                    {step.id !== 'dusk' && step.id !== 'dawn' && (
-                      <div className="flex items-center gap-1.5">
-                        {shouldShowPickButton(step.id, step.isMeta) && (
-                          <button
-                            type="button"
-                            aria-label={`Pick target for ${step.title}`}
-                            onClick={() => launchTargetPicker(step.id, step.team)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#E02847]/40 text-[11px] text-[#F2EAD8] hover:border-[#E02847]"
-                          >
-                            <Crosshair className="w-3 h-3 text-[#E02847]" />
-                            <span>Pick</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => launchStepCard(step.id, step.title)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#C8A253]/30 text-[11px] text-[#C8A253] hover:border-[#C8A253]"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>Card</span>
-                        </button>
-                      </div>
-                    )}
+                    {step.id !== 'dusk' && step.id !== 'dawn' && (() => {
+                      const showPick = shouldShowPickButton(step.id, step.isMeta);
+                      return (
+                        <div className="flex items-center gap-1.5">
+                          {showPick ? (
+                            <button
+                              type="button"
+                              aria-label={`Pick target for ${step.title}`}
+                              onClick={() => launchTargetPicker(step.id, step.team)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#E02847]/40 text-[11px] text-[#F2EAD8] hover:border-[#E02847]"
+                            >
+                              <Crosshair className="w-3 h-3 text-[#E02847]" />
+                              <span>Pick</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => launchStepCard(step.id, step.title)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0E0D12] border border-[#C8A253]/30 text-[11px] text-[#C8A253] hover:border-[#C8A253]"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Card</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <p className="text-xs text-[#ABA293] leading-relaxed">{step.reminder}</p>
