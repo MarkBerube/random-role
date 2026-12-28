@@ -49,6 +49,9 @@ export function FlashCardOverlay({
   const [playerPickedIndices, setPlayerPickedIndices] = useState<number[]>([]);
   const [playerPickedCharIds, setPlayerPickedCharIds] = useState<string[]>([]);
   const [pickStage, setPickStage] = useState<TargetPickStage>('selecting');
+  const [falsifySeatIndex, setFalsifySeatIndex] = useState<number | null>(null);
+  const [falsifySearch, setFalsifySearch] = useState('');
+  const [dreamerPickedIds, setDreamerPickedIds] = useState<string[]>([]);
 
   const pickerDialogRef = useRef<HTMLDivElement | null>(null);
 
@@ -58,6 +61,9 @@ export function FlashCardOverlay({
       setPlayerPickedIndices([]);
       setPlayerPickedCharIds([]);
       setPickStage('selecting');
+      setFalsifySeatIndex(null);
+      setFalsifySearch('');
+      setDreamerPickedIds([]);
       if (initialPayload?.preset === 'pick_player') {
         setPickerMax(initialPayload.pickerMax ?? 1);
         setPickerAliveOnly(Boolean(initialPayload.pickerAliveOnly));
@@ -73,6 +79,9 @@ export function FlashCardOverlay({
       setPlayerPickedIndices([]);
       setPlayerPickedCharIds([]);
       setPickStage('selecting');
+      setFalsifySeatIndex(null);
+      setFalsifySearch('');
+      setDreamerPickedIds([]);
       setPickerMax(1);
       setPickerAliveOnly(false);
       setPickerPickChar(false);
@@ -177,6 +186,9 @@ export function FlashCardOverlay({
     setPlayerPickedIndices([]);
     setPlayerPickedCharIds([]);
     setPickStage('selecting');
+    setFalsifySeatIndex(null);
+    setFalsifySearch('');
+    setDreamerPickedIds([]);
     if (initialPayload) onClose();
   };
 
@@ -475,11 +487,53 @@ export function FlashCardOverlay({
       );
     }
 
+    const matchingActingSeats = sourceChar
+      ? state.seats.filter(
+          (s) =>
+            s.characterId === sourceChar.id ||
+            s.abilityCharacterId === sourceChar.id ||
+            s.perceivedCharacterId === sourceChar.id
+        )
+      : [];
     const actingSeat = sourceChar
       ? state.seats.find(
           (s) => s.characterId === sourceChar.id || s.abilityCharacterId === sourceChar.id
-        )
+        ) ?? matchingActingSeats[0]
       : undefined;
+
+    const drunkActingSeats = matchingActingSeats.filter(
+      (s) => s.characterId === 'drunk' || s.characterId === 'marionette'
+    );
+    const droisonedActingSeats = matchingActingSeats.filter(
+      (s) => s.characterId !== 'drunk' && s.characterId !== 'marionette' && isSeatDroisoned(s)
+    );
+    const vortoxAliveSober = state.seats.some(
+      (s) => s.characterId === 'vortox' && !s.isDead && !isSeatDroisoned(s)
+    );
+    const shouldFalsify = Boolean(
+      drunkActingSeats.length > 0 ||
+        droisonedActingSeats.length > 0 ||
+        (vortoxAliveSober && sourceChar?.team === 'townsfolk')
+    );
+
+    if (sourceChar) {
+      for (const ds of drunkActingSeats) {
+        const label = ds.characterId === 'marionette' ? 'the Marionette' : 'the Drunk';
+        resultHelpers.unshift(
+          `${ds.name} is ${label} (thinks ${sourceChar.name}) — give FALSE / arbitrary info!`
+        );
+      }
+      for (const ps of droisonedActingSeats) {
+        resultHelpers.unshift(
+          `${ps.name} (${sourceChar.name}) is Drunk/Poisoned — you may give FALSE / arbitrary info!`
+        );
+      }
+      if (vortoxAliveSober && sourceChar.team === 'townsfolk') {
+        resultHelpers.unshift(
+          `Vortox in play: ${sourceChar.name} (Townsfolk) MUST receive FALSE info!`
+        );
+      }
+    }
 
     return (
       <div
@@ -1604,22 +1658,65 @@ export function FlashCardOverlay({
                           );
                         })()}
 
-                      {/* Ravenkeeper one-tap show target character */}
+                      {/* Ravenkeeper one-tap show target character + Falsify / Other Character picker */}
                       {sourceChar?.id === 'ravenkeeper' && targetChar && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowing({
+                                preset: 'this_player_is',
+                                headline: 'This player is',
+                                playerNames: [`#${s.index + 1} ${s.name}`],
+                                characterIds: [targetChar.id],
+                              })
+                            }
+                            className={[
+                              'px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-colors',
+                              shouldFalsify
+                                ? 'bg-[#181620] border border-[#C8A253]/40 text-[#ABA293] hover:text-[#F2EAD8]'
+                                : 'bg-[#C8A253] text-[#0E0D12] hover:bg-[#d8b464]',
+                            ].join(' ')}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show &quot;{targetChar.name}&quot; Card</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFalsifySearch('');
+                              setFalsifySeatIndex(falsifySeatIndex === s.index ? null : s.index);
+                            }}
+                            className={[
+                              'px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-colors',
+                              shouldFalsify
+                                ? 'bg-[#C8A253] text-[#0E0D12] hover:bg-[#d8b464]'
+                                : 'bg-[#221F2D] border border-[#C8A253]/45 text-[#C8A253] hover:border-[#C8A253]',
+                            ].join(' ')}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show False / Other Character</span>
+                          </button>
+                        </>
+                      )}
+
+                      {/* Dreamer 2-role card picker (supports true+false or 2 false roles when droisoned/Vortox) */}
+                      {sourceChar?.id === 'dreamer' && targetChar && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setShowing({
-                              preset: 'this_player_is',
-                              headline: 'This player is',
-                              playerNames: [`#${s.index + 1} ${s.name}`],
-                              characterIds: [targetChar.id],
-                            })
-                          }
+                          onClick={() => {
+                            setFalsifySearch('');
+                            if (falsifySeatIndex === s.index) {
+                              setFalsifySeatIndex(null);
+                            } else {
+                              setDreamerPickedIds(shouldFalsify ? [] : [targetChar.id]);
+                              setFalsifySeatIndex(s.index);
+                            }
+                          }}
                           className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Show &quot;{targetChar.name}&quot; Card</span>
+                          <span>Show Dreamer Card</span>
                         </button>
                       )}
 
@@ -1642,25 +1739,150 @@ export function FlashCardOverlay({
                         </button>
                       )}
 
-                      {/* Harlot one-tap show target character to Harlot (if target agrees) */}
+                      {/* Harlot one-tap show target character + Falsify / Other Character picker */}
                       {sourceChar?.id === 'harlot' && targetChar && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setShowing({
-                              preset: 'this_player_is',
-                              headline: 'This player is',
-                              subtext: 'Show to Harlot if target agreed (both might die)',
-                              playerNames: [`#${s.index + 1} ${s.name}`],
-                              characterIds: [targetChar.id],
-                            })
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Show &quot;{targetChar.name}&quot; to Harlot</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowing({
+                                preset: 'this_player_is',
+                                headline: 'This player is',
+                                subtext: 'Show to Harlot if target agreed (both might die)',
+                                playerNames: [`#${s.index + 1} ${s.name}`],
+                                characterIds: [targetChar.id],
+                              })
+                            }
+                            className={[
+                              'px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-colors',
+                              shouldFalsify
+                                ? 'bg-[#181620] border border-[#C8A253]/40 text-[#ABA293] hover:text-[#F2EAD8]'
+                                : 'bg-[#C8A253] text-[#0E0D12] hover:bg-[#d8b464]',
+                            ].join(' ')}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show &quot;{targetChar.name}&quot; to Harlot</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFalsifySearch('');
+                              setFalsifySeatIndex(falsifySeatIndex === s.index ? null : s.index);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#221F2D] border border-[#C8A253]/45 text-xs font-bold text-[#C8A253] inline-flex items-center gap-1 hover:border-[#C8A253]"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Show False / Other Character</span>
+                          </button>
+                        </>
                       )}
+
+                      {/* Inline Falsify / Dreamer Character Picker */}
+                      {falsifySeatIndex === s.index &&
+                        (sourceChar?.id === 'ravenkeeper' ||
+                          sourceChar?.id === 'harlot' ||
+                          sourceChar?.id === 'dreamer') && (() => {
+                          const isDreamer = sourceChar.id === 'dreamer';
+                          const q = falsifySearch.trim().toLowerCase();
+                          const choices = scriptChars.filter(
+                            (c) =>
+                              !q ||
+                              c.name.toLowerCase().includes(q) ||
+                              c.team.toLowerCase().includes(q)
+                          );
+                          return (
+                            <div className="w-full mt-2 rounded-xl bg-[#0E0D12] border border-[#C8A253]/45 p-3 space-y-2.5 text-left">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[#C8A253]">
+                                  {isDreamer
+                                    ? `Pick 2 roles to show Dreamer (${dreamerPickedIds.length}/2):`
+                                    : `Pick character card to show for #${s.index + 1} ${s.name}:`}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setFalsifySeatIndex(null)}
+                                  className="text-xs text-[#ABA293] hover:text-[#F2EAD8]"
+                                >
+                                  Close
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                value={falsifySearch}
+                                onChange={(e) => setFalsifySearch(e.target.value)}
+                                placeholder="Filter script characters..."
+                                className="w-full rounded-lg bg-[#181620] border border-[#C8A253]/25 px-2.5 py-1.5 text-xs text-[#F2EAD8] focus:outline-none focus:border-[#C8A253]"
+                              />
+                              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                                {choices.map((c) => {
+                                  const isTrueRole = c.id === targetChar?.id;
+                                  const isPicked = isDreamer && dreamerPickedIds.includes(c.id);
+                                  return (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      onClick={() => {
+                                        if (isDreamer) {
+                                          setDreamerPickedIds((prev) =>
+                                            prev.includes(c.id)
+                                              ? prev.filter((x) => x !== c.id)
+                                              : prev.length >= 2
+                                                ? [prev[1], c.id]
+                                                : [...prev, c.id]
+                                          );
+                                        } else {
+                                          setFalsifySeatIndex(null);
+                                          setShowing({
+                                            preset: 'this_player_is',
+                                            headline: 'This player is',
+                                            subtext:
+                                              sourceChar.id === 'harlot'
+                                                ? 'Show to Harlot if target agreed (both might die)'
+                                                : undefined,
+                                            playerNames: [`#${s.index + 1} ${s.name}`],
+                                            characterIds: [c.id],
+                                          });
+                                        }
+                                      }}
+                                      className={[
+                                        'px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors',
+                                        isPicked
+                                          ? 'bg-[#C8A253]/25 border-[#C8A253] text-[#F2EAD8] font-bold'
+                                          : isTrueRole
+                                            ? 'bg-[#181620] border-[#4B8BF5]/50 text-[#F2EAD8]'
+                                            : 'bg-[#181620] border-[#C8A253]/20 text-[#F2EAD8] hover:border-[#C8A253]',
+                                      ].join(' ')}
+                                    >
+                                      <span style={{ color: TEAM_COLORS[c.team] }}>{c.name}</span>
+                                      {isTrueRole && (
+                                        <span className="ml-1 text-[10px] text-[#ABA293]">(True)</span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {isDreamer && (
+                                <button
+                                  type="button"
+                                  disabled={dreamerPickedIds.length !== 2}
+                                  onClick={() => {
+                                    const ids = [...dreamerPickedIds];
+                                    setFalsifySeatIndex(null);
+                                    setShowing({
+                                      preset: 'this_player_is',
+                                      headline: 'This player is one of these',
+                                      playerNames: [`#${s.index + 1} ${s.name}`],
+                                      characterIds: ids,
+                                    });
+                                  }}
+                                  className="w-full py-2 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold disabled:opacity-40 hover:bg-[#d8b464]"
+                                >
+                                  Show 2-Role Card
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                       {/* Nightwatchman one-tap Show Card to target */}
                       {sourceChar?.id === 'nightwatchman' && actingSeat && (
