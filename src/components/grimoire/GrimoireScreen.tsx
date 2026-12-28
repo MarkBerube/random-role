@@ -8,12 +8,14 @@ import {
   MessageSquare,
   Sparkles,
   Undo2,
+  Redo2,
   Download,
   Upload,
   RotateCcw,
   Trash2,
   Eye,
   History,
+  Trophy,
 } from 'lucide-react';
 import type { FlashCardPayload } from '../../types/botc';
 import { resolveCharacter, sortCharactersSAO } from '../../data/catalog';
@@ -26,6 +28,7 @@ import { FlashCardOverlay } from './FlashCardOverlay';
 import { NominationsDrawer } from './NominationsDrawer';
 import { TravellersFabledModal } from './TravellersFabledModal';
 import { StorytellerStatsModal } from './StorytellerStatsModal';
+import { GrimRevealModal } from './GrimRevealModal';
 import { ModalSheet } from '../ui/ModalSheet';
 import { ChangelogModal } from '../ui/ChangelogModal';
 
@@ -36,6 +39,7 @@ export function GrimoireScreen() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [revealOpen, setRevealOpen] = useState(false);
   const [nightOrderOpen, setNightOrderOpen] = useState(false);
   const [nominationsOpen, setNominationsOpen] = useState(false);
   const [modifiersOpen, setModifiersOpen] = useState(false);
@@ -139,6 +143,18 @@ export function GrimoireScreen() {
 
           <button
             type="button"
+            disabled={state.redoStack.length === 0}
+            onClick={() => dispatch({ type: 'REDO' })}
+            aria-label="Redo"
+            title="Redo last undone Grimoire action"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#181620] border border-[#C8A253]/25 text-xs font-medium text-[#F2EAD8] disabled:opacity-35 hover:border-[#C8A253] transition-colors duration-150"
+          >
+            <Redo2 className="w-4 h-4" />
+            <span className="hidden sm:inline">Redo</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMenuOpen(true)}
             aria-label="Session menu"
             className="w-9 h-9 rounded-lg bg-[#181620] border border-[#C8A253]/25 flex items-center justify-center text-[#F2EAD8] hover:border-[#C8A253] transition-colors duration-150"
@@ -161,50 +177,50 @@ export function GrimoireScreen() {
         aria-label="Storyteller tools"
         className="sticky bottom-0 z-30 border-t border-[#C8A253]/25 bg-[#0E0D12]/95 backdrop-blur-md px-2 py-2"
       >
-        <div className="max-w-3xl mx-auto grid grid-cols-5 gap-1.5">
+        <div className="max-w-3xl mx-auto grid grid-cols-5 gap-1">
           <button
             type="button"
             onClick={() => setNightOrderOpen(true)}
-            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            className="flex flex-col items-center justify-start gap-1 py-2 px-0.5 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
           >
-            <ListChecks className="w-5 h-5 text-[#4B8BF5]" />
-            <span className="text-[11px] font-medium">Night Order</span>
+            <ListChecks className="w-5 h-5 text-[#4B8BF5] shrink-0" />
+            <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">Night Order</span>
           </button>
 
           <button
             type="button"
             onClick={() => openFlashCard()}
-            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            className="flex flex-col items-center justify-start gap-1 py-2 px-0.5 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
           >
-            <MessageSquare className="w-5 h-5 text-[#C8A253]" />
-            <span className="text-[11px] font-medium">Flash Cards</span>
+            <MessageSquare className="w-5 h-5 text-[#C8A253] shrink-0" />
+            <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">Flash Cards</span>
           </button>
 
           <button
             type="button"
             onClick={() => setNominationsOpen(true)}
-            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            className="flex flex-col items-center justify-start gap-1 py-2 px-0.5 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
           >
-            <Gavel className="w-5 h-5 text-[#E02847]" />
-            <span className="text-[11px] font-medium">Nominate</span>
+            <Gavel className="w-5 h-5 text-[#E02847] shrink-0" />
+            <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">Nominate</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModifiersOpen(true)}
-            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            className="flex flex-col items-center justify-start gap-1 py-2 px-0.5 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
           >
-            <Sparkles className="w-5 h-5 text-[#9B6BFF]" />
-            <span className="text-[11px] font-medium">Travellers</span>
+            <Sparkles className="w-5 h-5 text-[#9B6BFF] shrink-0" />
+            <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">Travellers</span>
           </button>
 
           <button
             type="button"
             onClick={() => dispatch({ type: 'OPEN_PLAYER_SCRIPT' })}
-            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
+            className="flex flex-col items-center justify-start gap-1 py-2 px-0.5 rounded-xl text-[#F2EAD8] hover:bg-[#181620] transition-colors duration-150"
           >
-            <BookOpen className="w-5 h-5 text-[#3AA7A3]" />
-            <span className="text-[11px] font-medium">Script</span>
+            <BookOpen className="w-5 h-5 text-[#3AA7A3] shrink-0" />
+            <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">Script</span>
           </button>
         </div>
       </nav>
@@ -354,6 +370,18 @@ export function GrimoireScreen() {
               type="button"
               onClick={() => {
                 setMenuOpen(false);
+                setRevealOpen(true);
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#1F1A28] border border-[#C8A253]/45 text-sm font-semibold text-[#F2EAD8] inline-flex items-center justify-center gap-2 hover:border-[#C8A253]"
+            >
+              <Trophy className="w-4 h-4 text-[#C8A253]" />
+              <span>Post-Game Grim Reveal &amp; Event Log</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
                 setChangelogOpen(true);
               }}
               className="w-full py-2.5 px-4 rounded-xl bg-[#0E0D12] border border-[#C8A253]/25 text-sm text-[#F2EAD8] inline-flex items-center justify-center gap-2 hover:border-[#C8A253]"
@@ -419,6 +447,7 @@ export function GrimoireScreen() {
       </ModalSheet>
 
       <ChangelogModal open={changelogOpen} onClose={() => setChangelogOpen(false)} />
+      <GrimRevealModal open={revealOpen} onClose={() => setRevealOpen(false)} />
     </div>
   );
 }

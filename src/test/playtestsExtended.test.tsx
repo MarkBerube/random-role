@@ -44,13 +44,12 @@ describe('Extended BotC Playtests (E2E UI, S&V Chaos, Carousel Roles, Travellers
     vi.useRealTimers();
   });
 
-  it('Playtest 7: Full interactive E2E UI playtest through <App /> + reload persistence', () => {
-    vi.useFakeTimers();
+  it('Playtest 7: Full interactive E2E UI playtest through <App /> + reload persistence', async () => {
     const { unmount } = render(<App />);
 
     // 1. Home screen: choose Trouble Brewing
     fireEvent.click(screen.getByRole('button', { name: /^Trouble Brewing/i }));
-    expect(screen.getByText(/Session setup and role bag/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Session setup and role bag/i)).toBeInTheDocument();
 
     // 2. Set player count from 8 -> 7, Auto-Build Balanced Bag, Start Pass-Around Role Draw
     fireEvent.click(screen.getByRole('button', { name: /Decrease players/i }));
@@ -58,6 +57,7 @@ describe('Extended BotC Playtests (E2E UI, S&V Chaos, Carousel Roles, Travellers
     expect(screen.getByTestId('bag-total')).toHaveTextContent('7 / 7');
 
     fireEvent.click(screen.getByRole('button', { name: /Start Pass-Around Role Draw/i }));
+    expect(await screen.findByText('Player 1 of 7')).toBeInTheDocument();
 
     // 3. Walk device around all 7 seats
     for (let i = 1; i <= 7; i++) {
@@ -68,14 +68,16 @@ describe('Extended BotC Playtests (E2E UI, S&V Chaos, Carousel Roles, Travellers
 
     // 4. GM Unlock Gate blocks accidental Grimoire leak
     expect(screen.getByText(/All Roles Assigned/i)).toBeInTheDocument();
+    vi.useFakeTimers();
     const openBtn = screen.getByRole('button', { name: /Hold to Open Grimoire/i });
     fireEvent.pointerDown(openBtn);
     act(() => {
       vi.advanceTimersByTime(1550);
     });
+    vi.useRealTimers();
 
     // 5. Inside live Grimoire
-    expect(screen.getByTestId('alive-count')).toHaveTextContent('7 / 7');
+    expect(await screen.findByTestId('alive-count')).toHaveTextContent('7 / 7');
 
     // Open Night Order & check Minion Info + Demon Info present for 7p
     fireEvent.click(screen.getByRole('button', { name: /Night Order/i }));
@@ -106,19 +108,21 @@ describe('Extended BotC Playtests (E2E UI, S&V Chaos, Carousel Roles, Travellers
 
     // Hand phone to player to view Spoiler-Free Script Sheet -> requires GM Unlock to return
     fireEvent.click(screen.getByRole('button', { name: /^Script$/i }));
-    expect(screen.getByText(/Public player reference sheet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Public player reference sheet/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Return to Grimoire/i }));
+    vi.useFakeTimers();
     const returnHold = screen.getByRole('button', { name: /Hold to Return to Grimoire/i });
     fireEvent.pointerDown(returnHold);
     act(() => {
       vi.advanceTimersByTime(1550);
     });
-    expect(screen.getByTestId('alive-count')).toHaveTextContent('6 / 7');
+    vi.useRealTimers();
+    expect(await screen.findByTestId('alive-count')).toHaveTextContent('6 / 7');
 
     // 6. Simulate browser refresh (unmount & remount <App />) -> restores Day 1, 6/7 alive intact!
     unmount();
     render(<App />);
-    expect(screen.getByTestId('alive-count')).toHaveTextContent('6 / 7');
+    expect(await screen.findByTestId('alive-count')).toHaveTextContent('6 / 7');
     expect(screen.getByText('Day 1')).toBeInTheDocument();
   });
 

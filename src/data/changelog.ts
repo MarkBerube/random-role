@@ -16,9 +16,35 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    id: 'grim-reveal-redo-log-codesplit',
+    title: 'Post-Game Grim Reveal, Redo, Event Log & Performance Upgrade',
+    date: '2026-12-27',
+    summary:
+      'Added Post-Game Grim Reveal with one-tap copyable recap, Night-by-Night Event Log, Redo alongside Undo, code-split production bundles, and mobile/desktop Chromium visual QA fixes.',
+    items: [
+      {
+        type: 'feature',
+        text: 'Post-Game Grim Reveal & Event Log modal (in Session menu): declare Good/Evil Winner, review every player\'s true/perceived/mad/granted roles, Demon bluffs & active modifiers, inspect the chronological Night-by-Night Event Log, and copy a formatted text recap to clipboard.',
+      },
+      {
+        type: 'feature',
+        text: 'Redo button alongside Undo in the Grimoire header (up to 30 steps) plus automatic chronological Game Event Logging for deaths, resurrections, executions, exiles, role swaps, Fang Gu jumps, Imp starpasses, alignment flips, Travellers, and phase advances.',
+      },
+      {
+        type: 'feature',
+        text: 'Route-level React.lazy code-splitting and vendor/catalog chunking cut the main JS entry bundle from 688 kB down to 123 kB (35 kB gzip) with zero Vite chunk-size warnings.',
+      },
+      {
+        type: 'fix',
+        text: 'Mobile visual QA polish (verified in headless Chromium at 390×844 and 1280×800): aligned bottom Storyteller dock icon baselines across single-line labels and prevented Grim Reveal modal title truncation on small phones.',
+      },
+    ],
+  },
+  {
     id: 'cycles-17-46-complete-audit',
     title: 'Cycles 17–46 Complete 181-Character, Fabled/Loric & State Machine Audit',
     date: '2026-12-27',
+    commits: ['b947345'],
     summary:
       'Thirty targeted character-by-character audit cycles across TB, BMR, S&V, Carousel, Fabled, Loric, UI geometry, and reducer boundary hardening — verified with 200-game Grand Master E2E fuzzing.',
     items: [

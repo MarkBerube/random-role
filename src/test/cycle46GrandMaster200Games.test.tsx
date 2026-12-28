@@ -134,12 +134,13 @@ describe('Cycle 46: 200-Game Grand Master Cross-Edition Stress Fuzz & Changelog 
     }
   });
 
-  it('2. Changelog lists Cycles 17–46 as newest release with accurate bugfix & rule notes', () => {
-    const latest = CHANGELOG_RELEASES[0];
-    expect(latest.title).toMatch(/Cycles 17–46/i);
-    expect(latest.items.some((i) => /Vigormortis/i.test(i.text))).toBe(true);
-    expect(latest.items.some((i) => /Po.*3 Attacks/i.test(i.text))).toBe(true);
-    expect(latest.items.some((i) => /Stormcaught/i.test(i.text))).toBe(true);
-    expect(latest.items.some((i) => /out-of-bounds/i.test(i.text))).toBe(true);
+  it('2. Changelog lists Cycles 17–46 with accurate bugfix & rule notes', () => {
+    const c1746 = CHANGELOG_RELEASES.find((r) => r.id === 'cycles-17-46-complete-audit')!;
+    expect(c1746).toBeDefined();
+    expect(c1746.title).toMatch(/Cycles 17–46/i);
+    expect(c1746.items.some((i) => /Vigormortis/i.test(i.text))).toBe(true);
+    expect(c1746.items.some((i) => /Po.*3 Attacks/i.test(i.text))).toBe(true);
+    expect(c1746.items.some((i) => /Stormcaught/i.test(i.text))).toBe(true);
+    expect(c1746.items.some((i) => /out-of-bounds/i.test(i.text))).toBe(true);
   });
 });

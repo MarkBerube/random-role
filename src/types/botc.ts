@@ -150,6 +150,22 @@ export type GamePhase =
   | 'grimoire'
   | 'player-script';
 
+export interface GameLogEntry {
+  id: string;
+  dayPhase: 'night' | 'day';
+  dayNumber: number;
+  kind:
+    | 'death'
+    | 'revive'
+    | 'execution'
+    | 'exile'
+    | 'role'
+    | 'alignment'
+    | 'phase'
+    | 'traveller';
+  text: string;
+}
+
 export interface GrimoireSnapshot {
   seats: Seat[];
   seatNames: string[];
@@ -167,6 +183,7 @@ export interface GrimoireSnapshot {
   hasPendingMarionette: boolean;
   hasPendingLordOfTyphon: boolean;
   hasLilMonsta: boolean;
+  gameLog: GameLogEntry[];
 }
 
 export interface GameState {
@@ -197,7 +214,9 @@ export interface GameState {
   startingOutsiderCount: number;
   postDrawDismissed: boolean;
   dismissedPostDrawTypes: string[];
+  gameLog: GameLogEntry[];
   undoStack: GrimoireSnapshot[];
+  redoStack: GrimoireSnapshot[];
 }
 
 export function normalizeCharacterId(raw: string): string {

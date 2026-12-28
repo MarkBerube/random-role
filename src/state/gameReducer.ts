@@ -2,6 +2,7 @@ import type {
   Alignment,
   DrawToken,
   Edition,
+  GameLogEntry,
   GameState,
   GrimoireSnapshot,
   NominationRecord,
@@ -13,6 +14,24 @@ import { getCharactersByEditions, resolveCharacter } from '../data/catalog';
 import { autoBuildBalancedBag, buildDrawDeck, pickDemonBluffs } from '../engine/bagBuilder';
 
 const MAX_UNDO = 30;
+const MAX_GAME_LOG = 200;
+
+function appendLog(
+  state: GameState,
+  kind: GameLogEntry['kind'],
+  text: string,
+  overridePhase?: { dayPhase: 'night' | 'day'; dayNumber: number }
+): GameLogEntry[] {
+  const entry: GameLogEntry = {
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    dayPhase: overridePhase?.dayPhase ?? state.dayPhase,
+    dayNumber: overridePhase?.dayNumber ?? state.dayNumber,
+    kind,
+    text,
+  };
+  const next = [...state.gameLog, entry];
+  return next.length > MAX_GAME_LOG ? next.slice(next.length - MAX_GAME_LOG) : next;
+}
 
 function defaultSeatNames(count: number, prev: string[] = []): string[] {
   return Array.from({ length: count }, (_, i) => prev[i] || `Player ${i + 1}`);
@@ -62,7 +81,9 @@ export function createInitialState(): GameState {
     startingOutsiderCount: 0,
     postDrawDismissed: false,
     dismissedPostDrawTypes: [],
+    gameLog: [],
     undoStack: [],
+    redoStack: [],
   };
 }
 
@@ -84,6 +105,7 @@ function captureSnapshot(state: GameState): GrimoireSnapshot {
     hasPendingMarionette: state.hasPendingMarionette,
     hasPendingLordOfTyphon: state.hasPendingLordOfTyphon,
     hasLilMonsta: state.hasLilMonsta,
+    gameLog: [...state.gameLog],
   };
 }
 
@@ -251,6 +273,7 @@ export type GameAction =
   | { type: 'EXILE_TRAVELLER'; seatIndex: number }
   | { type: 'RESTORE_ALL_GHOST_VOTES' }
   | { type: 'UNDO' }
+  | { type: 'REDO' }
   | { type: 'NEW_GAME'; keepScript: boolean; keepNames: boolean }
   | { type: 'IMPORT_SESSION'; session: GameState };
 
@@ -304,6 +327,20 @@ export function computeVoteWeight(
 }
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
+  const next = gameReducerCore(state, action);
+  if (
+    action.type !== 'UNDO' &&
+    action.type !== 'REDO' &&
+    next !== state &&
+    next.undoStack !== state.undoStack &&
+    next.redoStack.length > 0
+  ) {
+    return { ...next, redoStack: [] };
+  }
+  return next;
+}
+
+function gameReducerCore(state: GameState, action: GameAction): GameState {
   const customChars = state.activeScript?.customCharacters ?? [];
 
   switch (action.type) {
@@ -583,7 +620,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         startingOutsiderCount,
         postDrawDismissed: false,
         dismissedPostDrawTypes: [],
+        gameLog: [],
         undoStack: [],
+        redoStack: [],
       };
     }
 
@@ -633,7 +672,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         startingOutsiderCount,
         postDrawDismissed: false,
         dismissedPostDrawTypes: [],
+        gameLog: [],
         undoStack: [],
+        redoStack: [],
       };
     }
 
@@ -684,6 +725,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'TOGGLE_DEAD': {
       if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
+      const target = state.seats[action.seatIndex];
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) => {
         if (s.index !== action.seatIndex) return s;
@@ -702,7 +744,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         }
         return { ...s, isDead: true, hasGhostVote: true };
       });
-      return { ...state, seats, undoStack };
+      const gameLog = appendLog(
+        state,
+        target.isDead ? 'revive' : 'death',
+        target.isDead ? `${target.name} was resurrected` : `${target.name} died`
+      );
+      return { ...state, seats, gameLog, undoStack };
     }
 
     case 'TOGGLE_GHOST_VOTE': {
@@ -753,6 +800,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'CHANGE_SEAT_ROLE': {
       if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
+      const targetSeat = state.seats[action.seatIndex];
+      const prevChar = resolveCharacter(targetSeat.characterId, customChars);
       const undoStack = pushUndo(state);
       const nextChar = resolveCharacter(action.characterId, customChars);
       const seats = state.seats.map((s) => {
@@ -807,7 +856,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           reminders: nextReminders,
         };
       });
-      return { ...state, seats, undoStack };
+      const gameLog =
+        targetSeat.characterId !== action.characterId
+          ? appendLog(
+              state,
+              'role',
+              `${targetSeat.name} changed character: ${prevChar?.name ?? targetSeat.characterId} → ${nextChar?.name ?? action.characterId}`
+            )
+          : state.gameLog;
+      return { ...state, seats, gameLog, undoStack };
     }
 
     case 'SET_PERCEIVED_ROLE': {
@@ -842,16 +899,27 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'FLIP_ALIGNMENT': {
       if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
+      const target = state.seats[action.seatIndex];
+      const nextAlignment: Alignment =
+        action.alignment ?? (target.alignment === 'good' ? 'evil' : 'good');
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) =>
         s.index === action.seatIndex
           ? {
               ...s,
-              alignment: action.alignment ?? (s.alignment === 'good' ? 'evil' : 'good'),
+              alignment: nextAlignment,
             }
           : s
       );
-      return { ...state, seats, undoStack };
+      const gameLog =
+        nextAlignment !== target.alignment
+          ? appendLog(
+              state,
+              'alignment',
+              `${target.name} turned ${nextAlignment === 'evil' ? 'Evil' : 'Good'}`
+            )
+          : state.gameLog;
+      return { ...state, seats, gameLog, undoStack };
     }
 
     case 'SET_SEAT_NOTES': {
@@ -998,7 +1066,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         }
         return s;
       });
-      return { ...state, seats: nextSeats, undoStack };
+      const gameLog = appendLog(
+        state,
+        'role',
+        `${a.name} & ${b.name} swapped characters (${charA?.name ?? a.characterId} ↔ ${charB?.name ?? b.characterId})`
+      );
+      return { ...state, seats: nextSeats, gameLog, undoStack };
     }
 
     case 'FANG_GU_JUMP': {
@@ -1050,7 +1123,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         }
         return s;
       });
-      return { ...state, seats: nextSeats, undoStack };
+      const oldFg = state.seats[action.oldDemonIndex];
+      const newFg = state.seats[action.newDemonIndex];
+      const gameLog = appendLog(
+        state,
+        'role',
+        `Fang Gu jumped from ${oldFg.name} to ${newFg.name}`
+      );
+      return { ...state, seats: nextSeats, gameLog, undoStack };
     }
 
     case 'IMP_STARPASS': {
@@ -1089,7 +1169,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         }
         return s;
       });
-      return { ...state, seats: nextSeats, undoStack };
+      const oldImp = state.seats[action.oldDemonIndex];
+      const newImp = state.seats[action.newDemonIndex];
+      const gameLog = appendLog(
+        state,
+        'role',
+        `Imp starpassed from ${oldImp.name} to ${newImp.name}`
+      );
+      return { ...state, seats: nextSeats, gameLog, undoStack };
     }
 
     case 'ADD_TRAVELLER': {
@@ -1117,12 +1204,19 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         state.executedTodayIndex,
         (idx) => (idx >= insertIdx ? idx + 1 : idx)
       );
+      const travChar = resolveCharacter(action.characterId, customChars);
+      const gameLog = appendLog(
+        state,
+        'traveller',
+        `${newSeat.name} joined as ${travChar?.name ?? action.characterId} (${action.alignment === 'evil' ? 'Evil' : 'Good'})`
+      );
       return {
         ...state,
         seats: reindexed,
         seatNames: reindexed.map((s) => s.name),
         nominations: remapped.nominations,
         executedTodayIndex: remapped.executedTodayIndex,
+        gameLog,
         undoStack,
       };
     }
@@ -1141,12 +1235,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         },
         target
       );
+      const gameLog = appendLog(state, 'traveller', `${target.name} (Traveller) left the game`);
       return {
         ...state,
         seats: next,
         seatNames: next.map((s) => s.name),
         nominations: remapped.nominations,
         executedTodayIndex: remapped.executedTodayIndex,
+        gameLog,
         undoStack,
       };
     }
@@ -1212,21 +1308,32 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const undoStack = pushUndo(state);
       if (state.dayPhase === 'night') {
         // Night -> Day: clear yesterday's execution record so new Day begins fresh
+        const gameLog = appendLog(state, 'phase', `Dawn — Day ${state.dayNumber} begins`, {
+          dayPhase: 'day',
+          dayNumber: state.dayNumber,
+        });
         return {
           ...state,
           dayPhase: 'day',
           executedTodayIndex: null,
           executedDiedToday: false,
+          gameLog,
           undoStack,
         };
       }
       // Day -> Night: preserve executedTodayIndex & executedDiedToday for Undertaker/Cannibal/Zombuul/Mastermind,
       // and keep First Night ('first:*') checks saved across all subsequent days while resetting recurring ('other:*') checks!
+      const nextNight = state.dayNumber + 1;
+      const gameLog = appendLog(state, 'phase', `Dusk — Night ${nextNight} begins`, {
+        dayPhase: 'night',
+        dayNumber: nextNight,
+      });
       return {
         ...state,
         dayPhase: 'night',
-        dayNumber: state.dayNumber + 1,
+        dayNumber: nextNight,
         checkedNightIds: state.checkedNightIds.filter((id) => id.startsWith('first:')),
+        gameLog,
         undoStack,
       };
     }
@@ -1427,12 +1534,24 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         }
         return n;
       });
+      const gameLog = targetSeat
+        ? appendLog(
+            state,
+            'execution',
+            survives
+              ? `${targetSeat.name} was executed (survived)`
+              : wasAlreadyDead
+                ? `${targetSeat.name} was executed (already dead)`
+                : `${targetSeat.name} was executed & died`
+          )
+        : state.gameLog;
       return {
         ...state,
         seats,
         nominations,
         executedTodayIndex: action.seatIndex,
         executedDiedToday: actuallyDied,
+        gameLog,
         undoStack,
       };
     }
@@ -1446,9 +1565,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ? { ...s, isDead: true, hasGhostVote: s.isDead ? s.hasGhostVote : true }
           : s
       );
+      const gameLog = appendLog(state, 'exile', `${target.name} (Traveller) was exiled`);
       return {
         ...state,
         seats,
+        gameLog,
         undoStack,
       };
     }
@@ -1466,6 +1587,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'UNDO': {
       if (state.undoStack.length === 0) return state;
       const last = state.undoStack[state.undoStack.length - 1];
+      const nextRedo = [...state.redoStack, captureSnapshot(state)];
+      const redoStack = nextRedo.length > MAX_UNDO ? nextRedo.slice(nextRedo.length - MAX_UNDO) : nextRedo;
       // Preserve night checkmarks made after the last undoable action unless undoing a phase change or CLEAR_NIGHT_CHECKS
       const phaseChanged =
         last.dayNumber !== state.dayNumber || last.dayPhase !== state.dayPhase;
@@ -1477,6 +1600,19 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...last,
         checkedNightIds,
         undoStack: state.undoStack.slice(0, -1),
+        redoStack,
+      };
+    }
+
+    case 'REDO': {
+      if (state.redoStack.length === 0) return state;
+      const nextSnap = state.redoStack[state.redoStack.length - 1];
+      const undoStack = pushUndo(state);
+      return {
+        ...state,
+        ...nextSnap,
+        undoStack,
+        redoStack: state.redoStack.slice(0, -1),
       };
     }
 
@@ -1526,6 +1662,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...action.session,
         schemaVersion: 1,
         undoStack: [],
+        redoStack: [],
       };
 
     default:

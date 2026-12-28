@@ -32,4 +32,30 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'vendor-icons';
+          }
+          if (
+            id.includes('/src/data/tb.ts') ||
+            id.includes('/src/data/bmr.ts') ||
+            id.includes('/src/data/snv.ts') ||
+            id.includes('/src/data/carousel.ts') ||
+            id.includes('/src/data/fabledLoric.ts') ||
+            id.includes('/src/data/jinxes.ts') ||
+            id.includes('/src/data/scripts.ts') ||
+            id.includes('/src/data/nightOrder.ts')
+          ) {
+            return 'botc-catalog';
+          }
+        },
+      },
+    },
+  },
 });

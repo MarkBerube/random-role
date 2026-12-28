@@ -3,6 +3,7 @@ import type {
   BagEntry,
   Character,
   DrawToken,
+  GameLogEntry,
   GamePhase,
   GameState,
   GrimoireSnapshot,
@@ -225,6 +226,38 @@ function sanitizeSubstitutions(raw: unknown): SubstitutionConfig {
   return out;
 }
 
+const VALID_LOG_KINDS = new Set<GameLogEntry['kind']>([
+  'death',
+  'revive',
+  'execution',
+  'exile',
+  'role',
+  'alignment',
+  'phase',
+  'traveller',
+]);
+
+function sanitizeGameLog(raw: unknown): GameLogEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GameLogEntry[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!isPlainObject(item) || typeof item.text !== 'string' || !item.text.trim()) continue;
+    const rawKind = typeof item.kind === 'string' ? (item.kind as GameLogEntry['kind']) : 'phase';
+    out.push({
+      id: typeof item.id === 'string' && item.id ? item.id : `log_san_${i}`,
+      dayPhase: item.dayPhase === 'day' ? 'day' : 'night',
+      dayNumber:
+        typeof item.dayNumber === 'number' && Number.isFinite(item.dayNumber) && item.dayNumber >= 1
+          ? Math.floor(item.dayNumber)
+          : 1,
+      kind: VALID_LOG_KINDS.has(rawKind) ? rawKind : 'phase',
+      text: item.text.trim(),
+    });
+  }
+  return out;
+}
+
 function sanitizeUndoStack(raw: unknown): GrimoireSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const out: GrimoireSnapshot[] = [];
@@ -277,6 +310,7 @@ function sanitizeUndoStack(raw: unknown): GrimoireSnapshot[] {
       hasPendingMarionette: Boolean(item.hasPendingMarionette),
       hasPendingLordOfTyphon: Boolean(item.hasPendingLordOfTyphon),
       hasLilMonsta: Boolean(item.hasLilMonsta),
+      gameLog: sanitizeGameLog(item.gameLog),
     });
   }
   return out;
@@ -464,7 +498,9 @@ export function sanitizeGameState(raw: unknown): GameState | null {
     dismissedPostDrawTypes: Array.isArray(obj.dismissedPostDrawTypes)
       ? obj.dismissedPostDrawTypes.filter((t): t is string => typeof t === 'string')
       : [],
+    gameLog: sanitizeGameLog(obj.gameLog),
     undoStack: sanitizeUndoStack(obj.undoStack),
+    redoStack: sanitizeUndoStack(obj.redoStack),
   };
 }
 
