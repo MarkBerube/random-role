@@ -16,9 +16,43 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    id: 'cycles-17-46-complete-audit',
+    title: 'Cycles 17–46 Complete 181-Character, Fabled/Loric & State Machine Audit',
+    date: '2026-12-27',
+    summary:
+      'Thirty targeted character-by-character audit cycles across TB, BMR, S&V, Carousel, Fabled, Loric, UI geometry, and reducer boundary hardening — verified with 200-game Grand Master E2E fuzzing.',
+    items: [
+      {
+        type: 'feature',
+        text: 'TB & BMR Audit (Cycles 17–21): Washerwoman & Investigator Night 1 ST Refs, Fortune Teller missing Red Herring check, lethal Demon protection/bounce callouts (Mayor bounce, Soldier, Sailor, Fool, Safe/Protected, Assassin protection bypass), Butler Master display in Nominations, Spy + Virgin misregistration alert, Sailor/Innkeeper/Professor ST helpers, Lunatic 5–6p Teensyville note, Pukka previous-target & Shabaloth regurgitation ST Refs, and Po one-tap "+ Charge 3 Attacks" helper.',
+      },
+      {
+        type: 'fix',
+        text: 'Sects & Violets Audit (Cycles 22–26): Fixed Vigormortis dead-Minion Townsfolk neighbor detection to properly skip non-Townsfolk (Outsiders/Minions/Travellers); added Mathematician Abnormal counter & Drunk/Lunatic/Marionette jinxes, Dreamer Spy/Recluse misregistration alert, Sage Demon & Juggler Correct ST Refs, Philosopher + Bounty Hunter jinx, dead Sweetheart missing-Drunk warning, Evil Twin Night 1 check, Deviant exile protection alert, Harlot reveal card, No Dashii Other-Night neighbor ST Ref, and Vortox + Banshee jinx.',
+      },
+      {
+        type: 'fix',
+        text: 'Carousel Good & Travellers Audit (Cycles 27–31): Added Balloonist last-Know type & Cult Leader living-neighbor ST Refs, Lycanthrope Good vs Faux Paw/Evil ST Ref, Engineer + Legion/Summoner jinxes, Farmer living Good candidates, Preacher + Legion/Organ Grinder/Summoner/Vizier jinxes & one-tap Preacher reveal card, Puzzlemaster Night 1 Dusk setup check, Plague Doctor script-jinx alerts, Cacklejack Not Me ST Ref, and Gangster living-neighbors voting note.',
+      },
+      {
+        type: 'feature',
+        text: 'Carousel Evil & Multi-Demon Audit (Cycles 32–36): Fearmonger NEW vs SAME Fear target detection with one-tap Clear Old Fear, Mezepheles Turns Evil / Widow Knows / Organ Grinder Drunk / Lleech Host ST Refs, Wraith + Magician jinx, Kazali Night 1 jinxes (Choirboy+King, Huntsman+Damsel, Bounty Hunter, Soldier/Goon), Al-Hadikhia 3-player silence helper & two-living-Al-Hadikhias Scarlet Woman jinx, and Lil\' Monsta one-tap Move "Is the Demon" transfer.',
+      },
+      {
+        type: 'fix',
+        text: 'Fabled, Loric & UI Audit (Cycles 37–41): Added Duchess Visitor Evil count & Toymaker final-night skip ST Refs, Stormcaught night-death immunity alert in Flash Card, Hindu & Ventriloquist execution alerts in Nominations, and fixed TownSquareRing to suppress false Evil-win banners in Atheist games and support granted Voudon/Banshee abilities.',
+      },
+      {
+        type: 'fix',
+        text: 'Reducer Boundary & State Machine Hardening (Cycles 42–46): Guarded all seat actions (EXECUTE_SEAT, TOGGLE_DEAD, ADD_REMINDER, CHANGE_SEAT_ROLE, FLIP_ALIGNMENT) against out-of-bounds indices and blank reminder labels; preserved Preacher "No Ability" across resurrection while clearing self-spent "No Ability" on resurrection, SWAP_CHARACTERS, IMP_STARPASS, and FANG_GU_JUMP.',
+      },
+    ],
+  },
+  {
     id: 'cycles-7-16-deep-audit',
     title: 'Cycles 7–16 Deep Wiki Rules, Jinxes & Reliability Audit',
     date: '2026-12-27',
+    commits: ['25dd3c2'],
     summary:
       'Ten full audit cycles covering remaining official Djinn jinxes, Imp Starpass, nominations/executions, dead-ability ST Refs, bag setup, Seat Inspector, Travellers/Stats, and persistence hardening.',
     items: [

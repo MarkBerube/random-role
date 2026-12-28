@@ -196,8 +196,11 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     votingRuleNotes.push('Zealot in play (5+ alive): must vote on every nomination.');
   }
   if (state.seats.some((s) => s.characterId === 'butler' && !s.isDead)) {
+    const masterSeat = state.seats.find((s) =>
+      s.reminders.some((r) => r.label.toLowerCase() === 'master')
+    );
     votingRuleNotes.push(
-      'Butler in play: keep Butler clickable — if Butler accidentally votes without their Master, still tally the vote so as not to expose them.'
+      `Butler in play${masterSeat ? ` (Butler's Master: #${masterSeat.index + 1} ${masterSeat.name})` : ''}: keep Butler clickable — if Butler accidentally votes without their Master, still tally the vote so as not to expose them.`
     );
   }
   if (state.seats.some((s) => s.characterId === 'banshee' && s.isDead && !isSeatDroisoned(s))) {
@@ -218,6 +221,32 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
   }
   if (state.seats.some((s) => s.characterId === 'gunslinger' && !s.isDead)) {
     votingRuleNotes.push('Gunslinger in play: after today\'s 1st vote is tallied, Gunslinger may choose a voter to die.');
+  }
+  const aliveGangster = state.seats.find((s) => s.characterId === 'gangster' && !s.isDead);
+  if (aliveGangster && state.seats.length >= 3) {
+    const n = state.seats.length;
+    let cw: (typeof state.seats)[number] | undefined;
+    let ccw: (typeof state.seats)[number] | undefined;
+    for (let step = 1; step < n; step++) {
+      const cand = state.seats[(aliveGangster.index + step) % n];
+      if (!cand.isDead) {
+        cw = cand;
+        break;
+      }
+    }
+    for (let step = 1; step < n; step++) {
+      const cand = state.seats[(aliveGangster.index - step + n) % n];
+      if (!cand.isDead) {
+        ccw = cand;
+        break;
+      }
+    }
+    const nbrs = [cw, ccw]
+      .filter((x): x is (typeof state.seats)[number] => Boolean(x))
+      .map((x) => `#${x.index + 1} ${x.name}`);
+    votingRuleNotes.push(
+      `Gangster in play${nbrs.length ? ` (alive neighbors: ${nbrs.join(' & ')})` : ''}: once per day, may kill an alive neighbor if the other alive neighbor agrees.`
+    );
   }
   if (state.seats.some((s) => s.characterId === 'golem' && !s.isDead)) {
     votingRuleNotes.push(
@@ -354,6 +383,11 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
     triggerAlerts.push(
       `Virgin trigger: if ${selectedNominator?.name ?? 'the nominator'} is an alive Townsfolk (and Virgin is sober/healthy), they are executed immediately — ending nominations!`
     );
+    if (selectedNominator?.characterId === 'spy') {
+      triggerAlerts.push(
+        'Spy + Virgin: Spy may register as a Townsfolk and trigger Virgin (executing the Spy)!'
+      );
+    }
   }
   if (selectedNominee?.reminders.some((r) => r.label.toLowerCase().includes('amigo'))) {
     triggerAlerts.push(
@@ -644,6 +678,19 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
         'Scapegoat (same alignment): Storyteller may choose to execute the Scapegoat instead.'
       );
     }
+    if (state.activeLoricIds.includes('ventriloquist')) {
+      executionAlerts.push(
+        'Ventriloquist active: if the nominee was mad as a fresh character during their nomination, they might not die if executed today.'
+      );
+    }
+    if (state.activeLoricIds.includes('hindu')) {
+      const deadOrReinc = state.seats.filter((s) => s.isDead).length;
+      if (deadOrReinc < 4) {
+        executionAlerts.push(
+          `Hindu active: the first 4 players to die (${deadOrReinc}/4 so far) are immediately reincarnated as Travellers of the same alignment!`
+        );
+      }
+    }
   }
 
   const toggleVoter = (idx: number) => {
@@ -762,6 +809,12 @@ export function NominationsDrawer({ open, onClose }: NominationsDrawerProps) {
                 ))}
               </select>
             </label>
+
+            {exileTarget?.characterId === 'deviant' && (
+              <div className="rounded-lg bg-[#221F2D] border border-[#C8A253]/50 px-3 py-2 text-xs text-[#C8A253] font-semibold">
+                Deviant rule: If {exileTarget.name} was funny today, they cannot die by exile!
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">

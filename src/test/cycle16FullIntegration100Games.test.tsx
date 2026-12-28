@@ -161,11 +161,12 @@ describe('Cycle 16 Full-Game 100-Round Cross-Edition Integration Stress Test & C
   });
 
   it('2. Changelog includes the Cycles 7–16 Deep Rules, Jinxes & Reliability Audit release', () => {
-    const latest = CHANGELOG_RELEASES[0];
-    expect(latest.title).toMatch(/Cycles 7–16/i);
-    expect(latest.items.some((i) => /Imp Starpass/i.test(i.text))).toBe(true);
-    expect(latest.items.some((i) => /Magician/i.test(i.text))).toBe(true);
-    expect(latest.items.some((i) => /Spirit of Ivory/i.test(i.text))).toBe(true);
-    expect(latest.items.some((i) => /Bootlegger/i.test(i.text))).toBe(true);
+    const c716 = CHANGELOG_RELEASES.find((r) => r.id === 'cycles-7-16-deep-audit')!;
+    expect(c716).toBeDefined();
+    expect(c716.title).toMatch(/Cycles 7–16/i);
+    expect(c716.items.some((i) => /Imp Starpass/i.test(i.text))).toBe(true);
+    expect(c716.items.some((i) => /Magician/i.test(i.text))).toBe(true);
+    expect(c716.items.some((i) => /Spirit of Ivory/i.test(i.text))).toBe(true);
+    expect(c716.items.some((i) => /Bootlegger/i.test(i.text))).toBe(true);
   });
 });

@@ -122,16 +122,20 @@ export function TownSquareRing({
   const aliveTravellersCount = state.seats.filter((s) => !s.isDead && s.isTraveller).length;
   const hasTravellers = state.seats.some((s) => s.isTraveller);
   const hasAliveVoudon = state.seats.some(
-    (s) => s.characterId === 'voudon' && !s.isDead && !isSeatDroisoned(s)
+    (s) =>
+      (s.characterId === 'voudon' || s.abilityCharacterId === 'voudon') &&
+      !s.isDead &&
+      !isSeatDroisoned(s)
   );
   const ghostVotesAvailable = deadSeats.filter(
     (s) =>
       s.hasGhostVote ||
       hasAliveVoudon ||
-      (s.characterId === 'banshee' &&
+      ((s.characterId === 'banshee' || s.abilityCharacterId === 'banshee') &&
         !isSeatDroisoned(s) &&
         s.reminders.some((r) => r.label.toLowerCase() === 'has ability'))
   ).length;
+  const hasAtheistInPlay = state.seats.some((s) => s.characterId === 'atheist');
   const votesToExecute = hasAliveVoudon ? 1 : Math.ceil(aliveCount / 2);
   const evilCount = state.seats.filter((s) => s.alignment === 'evil').length;
   const goodCount = state.seats.length - evilCount;
@@ -364,12 +368,12 @@ export function TownSquareRing({
                 </button>
               </div>
             )}
-            {state.seats.length >= 5 && aliveNonTravellers <= 2 && (
+            {state.seats.length >= 5 && aliveNonTravellers <= 2 && !hasAtheistInPlay && (
               <div className="text-[10px] sm:text-[11px] font-semibold text-[#E02847]">
                 {aliveNonTravellers} non-Travellers alive (Evil wins if Demon lives)
               </div>
             )}
-            {state.seats.length >= 5 && aliveNonTravellers === 3 && (
+            {state.seats.length >= 5 && aliveNonTravellers === 3 && !hasAtheistInPlay && (
               <div className="text-[10px] sm:text-[11px] font-semibold text-[#C8A253]">
                 Final Day (3 non-Travellers alive{hasTravellers ? ', Travellers excluded' : ''})
               </div>

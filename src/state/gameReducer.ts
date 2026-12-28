@@ -683,17 +683,21 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...state, phase: 'player-script' };
 
     case 'TOGGLE_DEAD': {
+      if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) => {
         if (s.index !== action.seatIndex) return s;
         const reviving = s.isDead;
         if (reviving) {
           // Resurrected players regain spent once-per-game abilities ("No Ability") and a fresh ghost vote
+          // (preserve Preacher's "No Ability" since Preacher's effect persists while Preacher lives)
           return {
             ...s,
             isDead: false,
             hasGhostVote: true,
-            reminders: s.reminders.filter((r) => r.label.toLowerCase() !== 'no ability'),
+            reminders: s.reminders.filter(
+              (r) => !(r.label.toLowerCase() === 'no ability' && r.sourceCharacterId !== 'preacher')
+            ),
           };
         }
         return { ...s, isDead: true, hasGhostVote: true };
@@ -702,6 +706,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'TOGGLE_GHOST_VOTE': {
+      if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) =>
         s.index === action.seatIndex ? { ...s, hasGhostVote: !s.hasGhostVote } : s
@@ -710,6 +715,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'ADD_REMINDER': {
+      const trimmedLabel = action.label.trim();
+      if (!trimmedLabel || action.seatIndex < 0 || action.seatIndex >= state.seats.length) {
+        return state;
+      }
       const undoStack = pushUndo(state);
       const reminderId = `rem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const seats = state.seats.map((s) =>
@@ -720,7 +729,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 ...s.reminders,
                 {
                   id: reminderId,
-                  label: action.label,
+                  label: trimmedLabel,
                   sourceCharacterId: action.sourceCharacterId,
                   color: action.color,
                 },
@@ -732,6 +741,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'REMOVE_REMINDER': {
+      if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) =>
         s.index === action.seatIndex
@@ -742,6 +752,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'CHANGE_SEAT_ROLE': {
+      if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
       const undoStack = pushUndo(state);
       const nextChar = resolveCharacter(action.characterId, customChars);
       const seats = state.seats.map((s) => {
@@ -830,6 +841,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'FLIP_ALIGNMENT': {
+      if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
       const undoStack = pushUndo(state);
       const seats = state.seats.map((s) =>
         s.index === action.seatIndex
@@ -917,6 +929,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             nextId !== 'snakecharmer' &&
             r.sourceCharacterId === 'snakecharmer' &&
             l.includes('poison')
+          ) {
+            return false;
+          }
+          if (
+            nextId !== seat.characterId &&
+            l === 'no ability' &&
+            r.sourceCharacterId !== 'preacher'
           ) {
             return false;
           }
@@ -1023,7 +1042,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             abilityCharacterId: undefined,
             reminders: s.reminders.filter((r) => {
               const l = r.label.toLowerCase();
-              return l !== 'is the drunk' && l !== 'is the marionette';
+              if (l === 'is the drunk' || l === 'is the marionette') return false;
+              if (l === 'no ability' && r.sourceCharacterId !== 'preacher') return false;
+              return true;
             }),
           };
         }
@@ -1060,7 +1081,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             abilityCharacterId: undefined,
             reminders: s.reminders.filter((r) => {
               const l = r.label.toLowerCase();
-              return l !== 'is the drunk' && l !== 'is the marionette';
+              if (l === 'is the drunk' || l === 'is the marionette') return false;
+              if (l === 'no ability' && r.sourceCharacterId !== 'preacher') return false;
+              return true;
             }),
           };
         }
@@ -1382,6 +1405,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'EXECUTE_SEAT': {
+      if (action.seatIndex < 0 || action.seatIndex >= state.seats.length) return state;
       const undoStack = pushUndo(state);
       const survives = Boolean(action.survives);
       const targetSeat = state.seats.find((s) => s.index === action.seatIndex);

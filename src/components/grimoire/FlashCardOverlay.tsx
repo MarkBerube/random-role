@@ -534,6 +534,22 @@ export function FlashCardOverlay({
         'Lunatic fake attack: nobody dies from this choice — wake the real Demon and show them who the Lunatic chose!'
       );
     }
+    if (sourceChar?.id === 'alhadikhia' && chosenSeats.length > 0) {
+      resultHelpers.push(
+        'Al-Hadikhia: Enforce absolute silence! Announce all 3 names in order; wake each silently to nod (live / resurrect) or shake (die). If all 3 choose live, all 3 die!'
+      );
+    }
+    if (sourceChar?.id === 'fearmonger' && chosenSeats.length === 1) {
+      const picked = chosenSeats[0];
+      const alreadyHasFear = picked.reminders.some(
+        (r) => r.label.toLowerCase() === 'fear'
+      );
+      resultHelpers.push(
+        alreadyHasFear
+          ? `Same Fear target (${picked.name}) as before — do NOT announce a new Fearmonger choice.`
+          : `NEW Fear target (${picked.name}) — announce at dawn that the Fearmonger has chosen a new player!`
+      );
+    }
     if (
       sourceChar?.id !== 'goon' &&
       chosenSeats.some((s) => s.characterId === 'goon' && !s.isDead)
@@ -590,6 +606,39 @@ export function FlashCardOverlay({
               ))}
             </div>
           )}
+
+          {sourceChar?.id === 'fearmonger' &&
+            chosenSeats.length === 1 &&
+            (() => {
+              const oldFearEntries = state.seats
+                .filter((o) => o.index !== chosenSeats[0].index)
+                .flatMap((o) =>
+                  o.reminders
+                    .filter((r) => r.label.toLowerCase() === 'fear')
+                    .map((r) => ({ seat: o, reminderId: r.id }))
+                );
+              if (oldFearEntries.length === 0) return null;
+              return (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {oldFearEntries.map(({ seat: oldSeat, reminderId }) => (
+                    <button
+                      key={reminderId}
+                      type="button"
+                      onClick={() =>
+                        dispatch({
+                          type: 'REMOVE_REMINDER',
+                          seatIndex: oldSeat.index,
+                          reminderId,
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-[#181620] border border-[#C8A253]/50 text-xs font-semibold text-[#C8A253] hover:border-[#E02847]"
+                    >
+                      Clear old Fear ({oldSeat.name})
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
 
           {sourceChar?.id === 'cerenovus' &&
             chosenSeats.length > 0 &&
@@ -749,6 +798,22 @@ export function FlashCardOverlay({
                         </div>
                       )}
 
+                      {sourceChar?.id === 'engineer' && ch.id === 'legion' && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                          Legion jinx: Most players (including all evil players) become evil Legion!
+                        </div>
+                      )}
+                      {sourceChar?.id === 'engineer' &&
+                        state.seats.some((x) => x.characterId === 'summoner' && !x.isDead) && (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                            Summoner jinx: If the living Summoner is removed from play, the Storyteller has the Summoner ability!
+                          </div>
+                        )}
+                      {sourceChar?.id === 'philosopher' && ch.id === 'bountyhunter' && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253]">
+                          Bounty Hunter jinx: If the Philosopher gains the Bounty Hunter ability, a Townsfolk might turn evil!
+                        </div>
+                      )}
                       {sourceChar?.id === 'philosopher' && actingSeat && (() => {
                         const granted = actingSeat.abilityCharacterId === ch.id;
                         return (
@@ -883,8 +948,37 @@ export function FlashCardOverlay({
               </div>
             )
           ) : chosenSeats.length === 0 ? (
-            <div className="rounded-2xl bg-[#181620] border border-[#C8A253]/30 p-6 text-base text-[#ABA293]">
-              No player selected (chose nobody).
+            <div className="rounded-2xl bg-[#181620] border border-[#C8A253]/30 p-6 space-y-3 text-base text-[#ABA293]">
+              <div>No player selected (chose nobody).</div>
+              {sourceChar?.id === 'po' && actingSeat && (() => {
+                const alreadyCharged = actingSeat.reminders.some(
+                  (r) => r.sourceCharacterId === 'po' && r.label.toLowerCase().includes('3 attacks')
+                );
+                return (
+                  <div className="space-y-2 pt-1">
+                    <div className="text-xs font-semibold text-[#C8A253]">
+                      Po chose no one — Po charges 3 Attacks for tomorrow night!
+                    </div>
+                    <button
+                      type="button"
+                      disabled={alreadyCharged}
+                      onClick={() =>
+                        dispatch({
+                          type: 'ADD_REMINDER',
+                          seatIndex: actingSeat.index,
+                          label: '3 Attacks',
+                          sourceCharacterId: 'po',
+                        })
+                      }
+                      className="px-3.5 py-2 rounded-xl bg-[#221F2D] border border-[#C8A253]/60 text-xs font-bold text-[#C8A253] disabled:opacity-50"
+                    >
+                      {alreadyCharged
+                        ? `3 Attacks Charged on ${actingSeat.name}`
+                        : `+ Charge 3 Attacks on ${actingSeat.name}`}
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1130,6 +1224,170 @@ export function FlashCardOverlay({
                         )}
                       </div>
                     )}
+                    {sourceChar?.id === 'kazali' && state.dayNumber === 1 && (() => {
+                      const kazNotes: string[] = [];
+                      if (
+                        s.characterId === 'king' &&
+                        state.seats.some((x) => x.characterId === 'choirboy')
+                      ) {
+                        kazNotes.push(
+                          'Choirboy jinx: Kazali CANNOT choose the King to become a Minion while Choirboy is in play!'
+                        );
+                      }
+                      if (
+                        s.characterId === 'damsel' &&
+                        state.seats.some((x) => x.characterId === 'huntsman')
+                      ) {
+                        kazNotes.push(
+                          'Huntsman jinx: If Kazali turns Damsel into a Minion while Huntsman is in play, a good player becomes the Damsel!'
+                        );
+                      }
+                      if (s.characterId === 'bountyhunter') {
+                        kazNotes.push(
+                          'Bounty Hunter jinx: If Kazali turns Bounty Hunter into a Minion, an evil Townsfolk is NOT created!'
+                        );
+                      }
+                      if (s.characterId === 'soldier' || s.characterId === 'goon') {
+                        kazNotes.push(
+                          `Kazali jinx: Kazali CAN choose ${targetChar?.name ?? s.characterId} to become an evil Minion.`
+                        );
+                      }
+                      if (kazNotes.length === 0) return null;
+                      return (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253] space-y-1">
+                          {kazNotes.map((kn, idx) => (
+                            <div key={idx}>{kn}</div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                    {sourceChar?.id === 'lilmonsta' && (() => {
+                      const oldHolders = state.seats
+                        .filter((o) => o.index !== s.index)
+                        .flatMap((o) =>
+                          o.reminders
+                            .filter((r) => r.label.toLowerCase() === 'is the demon')
+                            .map((r) => ({ seat: o, reminderId: r.id }))
+                        );
+                      const alreadyHolder = s.reminders.some(
+                        (r) => r.label.toLowerCase() === 'is the demon'
+                      );
+                      if (oldHolders.length === 0 || alreadyHolder) return null;
+                      return (
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              for (const oh of oldHolders) {
+                                dispatch({
+                                  type: 'REMOVE_REMINDER',
+                                  seatIndex: oh.seat.index,
+                                  reminderId: oh.reminderId,
+                                });
+                              }
+                              dispatch({
+                                type: 'ADD_REMINDER',
+                                seatIndex: s.index,
+                                label: 'Is the Demon',
+                                sourceCharacterId: 'lilmonsta',
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#E02847] text-white text-xs font-bold hover:bg-[#c81f3b]"
+                          >
+                            Move &quot;Is the Demon&quot; to {s.name}
+                          </button>
+                        </div>
+                      );
+                    })()}
+                    {sourceChar?.id === 'assassin' && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                        Assassin bypasses ALL death protection (Soldier, Monk, Innkeeper, Sailor, Fool, Tea Lady)!
+                      </div>
+                    )}
+                    {isLethalRole &&
+                      sourceChar?.id !== 'assassin' &&
+                      sourceChar?.id !== 'gambler' &&
+                      !s.isDead && (() => {
+                        const protNotes: string[] = [];
+                        if (s.characterId === 'mayor' && !isSeatDroisoned(s)) {
+                          protNotes.push(
+                            'Mayor bounce: Mayor might not die at night — Storyteller may kill another player instead!'
+                          );
+                        }
+                        if (s.characterId === 'soldier' && !isSeatDroisoned(s) && sourceChar?.team === 'demon') {
+                          protNotes.push('Soldier: safe from the Demon (does not die while sober/healthy)!');
+                        }
+                        if (s.characterId === 'sailor' && !isSeatDroisoned(s)) {
+                          protNotes.push('Sailor: cannot die while sober & healthy!');
+                        }
+                        if (
+                          s.characterId === 'fool' &&
+                          !isSeatDroisoned(s) &&
+                          !s.reminders.some((r) => r.label.toLowerCase() === 'no ability')
+                        ) {
+                          protNotes.push('Fool: survives their 1st death (mark No Ability instead of Dead)!');
+                        }
+                        if (
+                          s.reminders.some((r) =>
+                            r.label.toLowerCase().includes('stormcaught')
+                          )
+                        ) {
+                          protNotes.push(
+                            'Stormcaught: can ONLY die by execution (immune to night deaths)!'
+                          );
+                        }
+                        if (
+                          s.reminders.some((r) => {
+                            const l = r.label.toLowerCase();
+                            return l.includes('safe') || l.includes('protected') || l.includes('cannot die');
+                          })
+                        ) {
+                          protNotes.push(`${s.name} carries a protection reminder (Safe / Protected / Cannot Die)!`);
+                        }
+                        if (protNotes.length === 0) return null;
+                        return (
+                          <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/70 text-[#C8A253] space-y-1">
+                            {protNotes.map((pn, idx) => (
+                              <div key={idx}>{pn}</div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    {sourceChar?.id === 'sailor' && actingSeat && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/60 text-[#C8A253] space-y-1.5">
+                        <div>
+                          ST Ref: Make either Sailor or {s.name} Drunk until dusk
+                          {s.alignment === 'evil' ? ' (target is Evil — usually make Sailor Drunk!)' : '.'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            dispatch({
+                              type: 'ADD_REMINDER',
+                              seatIndex: actingSeat.index,
+                              label: 'Drunk',
+                              sourceCharacterId: 'sailor',
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-[#181620] border border-[#C8A253]/50 text-[11px] font-bold text-[#F2EAD8] hover:border-[#C8A253]"
+                        >
+                          + Drunk on {actingSeat.name}
+                        </button>
+                      </div>
+                    )}
+                    {sourceChar?.id === 'innkeeper' && orderIdx === 0 && (
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253]">
+                        ST Ref: Mark BOTH chosen players Safe tonight, and mark 1 of them Drunk until dusk.
+                      </div>
+                    )}
+                    {sourceChar?.id === 'professor' &&
+                      s.isDead &&
+                      targetChar &&
+                      targetChar.team !== 'townsfolk' && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
+                          ST Ref: {s.name} is NOT a Townsfolk ({targetChar.team}) — Professor fails (no resurrection)!
+                        </div>
+                      )}
                     {sourceChar?.id === 'snakecharmer' && isDemonTarget && (
                       <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#2A1118] border border-[#E02847]/60 text-[#E02847]">
                         DEMON HIT! Swap Snake Charmer &amp; Demon characters and alignments (new Demon is poisoned).
@@ -1145,11 +1403,51 @@ export function FlashCardOverlay({
                         DAMSEL FOUND! Change Damsel into a not-in-play Townsfolk &amp; wake them.
                       </div>
                     )}
-                    {sourceChar?.id === 'preacher' && targetChar?.team === 'minion' && (
-                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/60 text-[#C8A253]">
-                        MINION HIT! Mark No Ability and wake Minion to show Preacher token.
-                      </div>
-                    )}
+                    {sourceChar?.id === 'lycanthrope' && (() => {
+                      const isFauxPaw = s.reminders.some((r) =>
+                        r.label.toLowerCase().includes('faux paw')
+                      );
+                      const kills = s.alignment === 'good' && !isFauxPaw;
+                      return (
+                        <div
+                          className={[
+                            'rounded-lg px-3 py-1.5 text-xs font-semibold border',
+                            kills
+                              ? 'bg-[#2A1118] border-[#E02847]/60 text-[#E02847]'
+                              : 'bg-[#221F2D] border-[#C8A253]/60 text-[#C8A253]',
+                          ].join(' ')}
+                        >
+                          {kills
+                            ? `ST Ref: ${s.name} is Good — ${s.name} dies tonight and the Demon does NOT kill tonight!`
+                            : `ST Ref: ${s.name} is ${isFauxPaw ? 'Faux Paw (registers Evil)' : 'Evil'} — Lycanthrope does NOT kill tonight (Demon kills normally).`}
+                        </div>
+                      );
+                    })()}
+                    {sourceChar?.id === 'preacher' &&
+                      (targetChar?.team === 'minion' || s.characterId === 'legion') && (
+                        <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/60 text-[#C8A253] space-y-1">
+                          <div>
+                            {s.characterId === 'legion'
+                              ? 'Legion jinx: Legion keeps their ability, but Preacher might learn they are Legion.'
+                              : 'MINION HIT! Mark At a Sermon / No Ability and wake Minion to show Preacher token.'}
+                          </div>
+                          {s.characterId === 'organgrinder' && (
+                            <div className="text-[#F2EAD8]">
+                              Organ Grinder jinx: Organ Grinder keeps eyes-closed voting, but Preacher keeps eyes open when voting!
+                            </div>
+                          )}
+                          {s.characterId === 'summoner' && (
+                            <div className="text-[#F2EAD8]">
+                              Summoner jinx: If living Summoner has no ability, the Storyteller has the Summoner ability!
+                            </div>
+                          )}
+                          {s.characterId === 'vizier' && (
+                            <div className="text-[#F2EAD8]">
+                              Vizier jinx: Vizier learns they lost their ability, and still cannot die during the day!
+                            </div>
+                          )}
+                        </div>
+                      )}
                     {sourceChar?.id === 'ogre' && (
                       <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253] space-y-1">
                         <div>
@@ -1189,8 +1487,15 @@ export function FlashCardOverlay({
                       );
                     })()}
                     {sourceChar?.id === 'dreamer' && targetChar && (
-                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253]">
-                        ST Ref: True role is {targetChar.name} ({targetChar.team}) — show 1 Good &amp; 1 Evil character (1 correct).
+                      <div className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-[#221F2D] border border-[#C8A253]/50 text-[#C8A253] space-y-1">
+                        <div>
+                          ST Ref: True role is {targetChar.name} ({targetChar.team}) — show 1 Good &amp; 1 Evil character (1 correct).
+                        </div>
+                        {(s.characterId === 'spy' || s.characterId === 'recluse') && (
+                          <div className="text-[#F2EAD8]">
+                            Misregistration: {targetChar.name} may register as the opposite alignment &amp; another character.
+                          </div>
+                        )}
                       </div>
                     )}
                     {sourceChar?.id === 'villageidiot' && (
@@ -1399,6 +1704,45 @@ export function FlashCardOverlay({
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Show &quot;{targetChar.name}&quot; Card</span>
+                        </button>
+                      )}
+
+                      {/* Preacher one-tap Show Card to hit Minion */}
+                      {sourceChar?.id === 'preacher' && targetChar?.team === 'minion' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowing({
+                              preset: 'selected_you',
+                              headline: 'This character selected you',
+                              subtext: 'You have no ability',
+                              characterIds: ['preacher'],
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Show Preacher Card to {s.name}</span>
+                        </button>
+                      )}
+
+                      {/* Harlot one-tap show target character to Harlot (if target agrees) */}
+                      {sourceChar?.id === 'harlot' && targetChar && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowing({
+                              preset: 'this_player_is',
+                              headline: 'This player is',
+                              subtext: 'Show to Harlot if target agreed (both might die)',
+                              playerNames: [`#${s.index + 1} ${s.name}`],
+                              characterIds: [targetChar.id],
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-[#C8A253] text-[#0E0D12] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#d8b464]"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Show &quot;{targetChar.name}&quot; to Harlot</span>
                         </button>
                       )}
 
