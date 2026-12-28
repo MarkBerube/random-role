@@ -227,6 +227,26 @@ async function runViewportChecks(cdp, label, width, height) {
   await cdp.eval(`document.querySelector('[role="dialog"] button[aria-label="Close"]')?.click()`);
   await delay(200);
 
+  // 4.5 Night Order -> Card -> dismiss returns to Night Order & checks step done
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('Night Order'))?.click()`);
+  await delay(250);
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Card')?.click()`);
+  await delay(250);
+  await cdp.eval(`Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('Tap anywhere to return to Night Order'))?.click()`);
+  await delay(250);
+  const nightReturn = await cdp.eval(`(() => {
+    const dlg = document.querySelector('[role="dialog"]')?.getAttribute('aria-label');
+    const checked = document.querySelector('button[aria-label="Mark Minion Info done"]')?.className?.includes('bg-[#2E9E6B]');
+    return { dlg, checked };
+  })()`);
+  check(
+    'Night Order Card dismiss auto-checks step and returns to Night Order',
+    nightReturn.dlg === 'Night Order (First Night)' && nightReturn.checked,
+    JSON.stringify(nightReturn)
+  );
+  await cdp.eval(`document.querySelector('[role="dialog"] button[aria-label="Close"]')?.click()`);
+  await delay(200);
+
   // 5. Mark Player 1 dead -> Undo -> Redo
   await cdp.eval(`document.querySelector('button[aria-label^="Player 1,"]')?.click()`);
   await delay(250);

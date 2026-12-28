@@ -141,10 +141,8 @@ export function NightOrderDrawer({
   const [inPlayOnly, setInPlayOnly] = useState(true);
 
   useEffect(() => {
-    if (open) {
-      setNightTab(state.dayNumber === 1 ? 'first' : 'other');
-    }
-  }, [open, state.dayNumber]);
+    setNightTab(state.dayNumber === 1 ? 'first' : 'other');
+  }, [state.dayNumber]);
 
   const customChars = state.activeScript?.customCharacters ?? [];
   const fabledAndLoric = [...state.activeFabledIds, ...state.activeLoricIds];

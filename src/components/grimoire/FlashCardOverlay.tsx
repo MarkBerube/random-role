@@ -21,6 +21,7 @@ import { ModalSheet } from '../ui/ModalSheet';
 interface FlashCardOverlayProps {
   open: boolean;
   initialPayload?: FlashCardPayload | null;
+  returnToNightOrder?: boolean;
   onInspectSeat?: (seatIndex: number) => void;
   onClose: () => void;
 }
@@ -30,6 +31,7 @@ type TargetPickStage = 'selecting' | 'locked' | 'revealed';
 export function FlashCardOverlay({
   open,
   initialPayload,
+  returnToNightOrder = false,
   onInspectSeat,
   onClose,
 }: FlashCardOverlayProps) {
@@ -1886,7 +1888,11 @@ export function FlashCardOverlay({
             onClick={exitShowing}
             className="w-full py-3.5 px-6 rounded-2xl bg-[#C8A253] text-[#0E0D12] font-bold text-sm hover:bg-[#d8b464]"
           >
-            {initialPayload ? 'Done — Return to Grimoire' : 'Done — Back to Flash Cards'}
+            {returnToNightOrder
+              ? 'Done — Return to Night Order'
+              : initialPayload
+                ? 'Done — Return to Grimoire'
+                : 'Done — Back to Flash Cards'}
           </button>
         </div>
       </div>
@@ -1962,7 +1968,11 @@ export function FlashCardOverlay({
           className="fixed bottom-8 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#181620] border border-[#C8A253]/40 text-sm text-[#ABA293] hover:text-[#F2EAD8]"
         >
           <X className="w-4 h-4" />
-          <span>Tap anywhere to dismiss</span>
+          <span>
+            {returnToNightOrder
+              ? 'Tap anywhere to return to Night Order'
+              : 'Tap anywhere to dismiss'}
+          </span>
         </button>
       </div>
     );

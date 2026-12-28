@@ -375,6 +375,7 @@ export function GrimoireScreen() {
       <FlashCardOverlay
         open={flashCardOpen}
         initialPayload={flashCardPayload}
+        returnToNightOrder={Boolean(pendingNightStepKey)}
         onInspectSeat={(idx) => setSelectedSeatIndex(idx)}
         onClose={() => {
           setFlashCardOpen(false);

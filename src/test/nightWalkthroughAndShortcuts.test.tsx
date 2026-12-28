@@ -42,6 +42,34 @@ describe('Night Walkthrough Auto-Return & Keyboard Shortcuts', () => {
     expect(minionInfoCheck.className).toContain('bg-[#2E9E6B]');
   });
 
+  it('preserves Other Nights tab when tapping to dismiss a Card launched from Other Nights on Day 1', () => {
+    const initial = makeGrimoireState();
+    render(
+      <GameProvider initialStateOverride={initial}>
+        <GrimoireScreen />
+      </GameProvider>
+    );
+
+    // Open Night Order on Day 1 and switch to Other Nights tab
+    fireEvent.click(screen.getByRole('button', { name: /Night Order/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Other Nights/i }));
+    expect(screen.getByText(/Night Order \(Other Nights\)/i)).toBeInTheDocument();
+
+    // Launch Card for the first Other Nights role (e.g. Poisoner or Imp)
+    const cardButtons = screen.getAllByRole('button', { name: /^Card$/i });
+    fireEvent.click(cardButtons[0]);
+
+    // Dismiss button clearly says return to Night Order; click it!
+    const dismissBtn = screen.getByRole('button', { name: /Tap anywhere to return to Night Order/i });
+    fireEvent.click(dismissBtn);
+
+    // Must return to Other Nights tab (NOT reset to First Night!) with step checked off
+    expect(screen.getByText(/Night Order \(Other Nights\)/i)).toBeInTheDocument();
+    const checkButtons = screen.getAllByRole('button', { name: /^Mark .* done$/i });
+    // First non-Dusk step (index 1) must be checked
+    expect(checkButtons[1].className).toContain('bg-[#2E9E6B]');
+  });
+
   it('supports keyboard shortcuts for Undo/Redo, Night Order (n), Day Timer (t), and ignores them while typing or during Flash Cards', () => {
     let initial = makeGrimoireState();
     initial = gameReducer(initial, { type: 'TOGGLE_DEAD', seatIndex: 0 });
